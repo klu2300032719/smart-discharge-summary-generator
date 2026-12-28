@@ -33,7 +33,10 @@ export default function UploadForm({
 
       setMedicines(meds);
     } catch (err) {
-      alert("Error generating summary");
+      // Backend now reports failures as HTTP errors with a readable message.
+      const detail =
+        typeof err?.response?.data === "string" ? err.response.data : "";
+      alert(detail || "Error generating summary");
     }
   };
 

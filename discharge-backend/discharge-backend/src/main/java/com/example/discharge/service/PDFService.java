@@ -10,16 +10,40 @@ import com.itextpdf.layout.Document;
 import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.LineSeparator;
 import com.itextpdf.kernel.pdf.canvas.draw.SolidLine;
+import com.example.discharge.util.FileNames;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import java.io.InputStream;
 
 @Service
 public class PDFService {
 
+    private static final Logger log = LoggerFactory.getLogger(PDFService.class);
+
+    private final Path pdfDir;
+
+    public PDFService(@Value("${app.pdf.dir:}") String pdfDir) {
+        // blank = legacy behaviour: current working directory
+        this.pdfDir = (pdfDir == null || pdfDir.isBlank())
+                ? Paths.get(System.getProperty("user.dir"))
+                : Paths.get(pdfDir);
+    }
+
+    /** Where PDFs are stored (used by the download endpoint). */
+    public Path getPdfDir() {
+        return pdfDir;
+    }
+
     public String generatePDF(PatientRecord record) {
         try {
-            String filePath = "discharge_" + record.getPatientName() + ".pdf";
+            java.nio.file.Files.createDirectories(pdfDir);
+            String filePath = FileNames.resolvePdf(pdfDir, record.getPatientName()).toString();
 
             PdfWriter writer = new PdfWriter(filePath);
             PdfDocument pdf = new PdfDocument(writer);
@@ -82,7 +106,7 @@ public class PDFService {
             return filePath;
 
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("PDF generation failed", e);
             return "PDF Generation Error: " + e.getMessage();
         }
     }

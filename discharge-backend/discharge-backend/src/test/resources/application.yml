@@ -1,0 +1,19 @@
+# Test configuration: in-memory H2, no external services, no AWS.
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+
+app:
+  pdf:
+    dir: ${java.io.tmpdir}/discharge-test-pdfs
+  storage:
+    type: local
+    local-dir: ${java.io.tmpdir}/discharge-test-uploads
+  ocr:
+    cloud: none

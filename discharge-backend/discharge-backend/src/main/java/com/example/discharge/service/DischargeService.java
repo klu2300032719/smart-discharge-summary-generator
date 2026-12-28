@@ -2,6 +2,11 @@ package com.example.discharge.service;
 
 import com.example.discharge.model.PatientRecord;
 import com.example.discharge.repository.PatientRepository;
+import com.example.discharge.exception.ProcessingException;
+import com.example.discharge.util.LanguageSupport;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
@@ -10,26 +15,28 @@ import java.nio.file.Files;
 @Service
 public class DischargeService {
 
+    private static final Logger log = LoggerFactory.getLogger(DischargeService.class);
+
     private final OCRService ocrService;
     private final AIService aiService;
     private final PatientRepository repository;
     private final PDFService pdfService;
-    private final S3Service s3Service;
-    private final TextractService textractService;
+    private final FileStorage fileStorage;
+    private final CloudTextExtractor cloudTextExtractor;
 
     public DischargeService(OCRService ocrService,
                             AIService aiService,
                             PatientRepository repository,
                             PDFService pdfService,
-                            S3Service s3Service,
-                            TextractService textractService) {
+                            FileStorage fileStorage,
+                            CloudTextExtractor cloudTextExtractor) {
 
         this.ocrService = ocrService;
         this.aiService = aiService;
         this.repository = repository;
         this.pdfService = pdfService;
-        this.s3Service = s3Service;
-        this.textractService = textractService;
+        this.fileStorage = fileStorage;
+        this.cloudTextExtractor = cloudTextExtractor;
     }
 
     public String processFile(String patientName, File file, String language) {
@@ -47,23 +54,24 @@ public class DischargeService {
                             ? "english"
                             : language.trim().toLowerCase();
 
-            // 1. Upload to S3
-            String s3Url = s3Service.upload(file);
-            System.out.println("Uploaded to S3: " + s3Url);
+            // 1. Store the source document (local by default, S3 if configured)
+            String storedUri = fileStorage.upload(file);
+            log.info("Source document stored");
 
-            // 2. Extract text using Textract
-            String rawText = textractService.extractText(
+            // 2. Optional cloud OCR (disabled by default)
+            String rawText = cloudTextExtractor.extractText(
                     Files.readAllBytes(file.toPath())
             );
 
-            // Fallback if Textract fails
+            // Fallback / default: local Tesseract
             if (rawText == null || rawText.isBlank()) {
-                System.out.println("Textract failed, falling back to OCR...");
+                log.info("Using local Tesseract OCR");
                 rawText = ocrService.extractText(file);
             }
 
             if (rawText == null || rawText.isBlank()) {
-                return "No text extracted from file.";
+                throw new ProcessingException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "No text could be extracted from the file. Upload a clear image (PNG/JPG).");
             }
 
             // 3. Generate English summary
@@ -78,7 +86,7 @@ public class DischargeService {
             String finalSummary = summary;
             String finalMedicines = medicines;
 
-            if (!selectedLanguage.equals("english") && !selectedLanguage.equals("en")) {
+            if (!LanguageSupport.isEnglish(selectedLanguage)) {
                 finalSummary = aiService.translateSummary(summary, selectedLanguage);
                 finalMedicines = aiService.translateSummary(medicines, selectedLanguage);
 
@@ -112,9 +120,12 @@ public class DischargeService {
             // 9. Return final summary to frontend
             return finalSummary;
 
+        } catch (ProcessingException e) {
+            throw e;
         } catch (Exception e) {
-            e.printStackTrace();
-            return "Error processing file: " + e.getMessage();
+            log.error("Processing failed", e);
+            throw new ProcessingException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Error processing file.", e);
         }
     }
 

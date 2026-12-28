@@ -32,3 +32,6 @@ application.properties
 
 # Generated files
 discharge_*.pdf
+# Local uploads
+uploads/
+

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { API_BASE } from "../config";
 import {
   speakText,
   stopSpeech,
@@ -30,7 +31,7 @@ export default function SummaryView({ summary, patient, language }) {
 
     try {
       const response = await fetch(
-        `http://localhost:2819/download/${encodeURIComponent(patientName)}`
+        `${API_BASE}/download/${encodeURIComponent(patientName)}`
       );
 
       if (!response.ok) throw new Error("Download failed");

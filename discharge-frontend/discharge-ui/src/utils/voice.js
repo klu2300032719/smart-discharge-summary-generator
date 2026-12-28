@@ -1,4 +1,5 @@
 // utils/voice.js
+import { API_BASE } from "../config";
 
 // 🔥 Global audio reference
 let currentAudio = null;
@@ -79,7 +80,15 @@ export const getVoiceLang = (lang) => {
     urdu: "ur-IN",
   };
 
-  return mapping[lang?.toLowerCase()] || "en-IN";
+  // Accept names ("telugu"), short codes ("te", as sent by the UI dropdown)
+  // or locales ("te-IN").
+  const key = (lang || "").toLowerCase().replace("_", "-");
+  if (mapping[key]) return mapping[key];
+  const byCode = {
+    en: "en-IN", hi: "hi-IN", te: "te-IN", ta: "ta-IN", kn: "kn-IN",
+    ml: "ml-IN", mr: "mr-IN", bn: "bn-IN", gu: "gu-IN", pa: "pa-IN", ur: "ur-IN",
+  };
+  return byCode[key.split("-")[0]] || "en-IN";
 };
 
 /**
@@ -101,7 +110,7 @@ export const playAIVoice = async (text, lang) => {
     }
 
     const response = await fetch(
-      `http://localhost:2819/api/speak?text=${encodeURIComponent(cleanedText)}&lang=${encodeURIComponent(voiceLang)}`
+      `${API_BASE}/api/speak?text=${encodeURIComponent(cleanedText)}&lang=${encodeURIComponent(voiceLang)}`
     );
 
     if (!response.ok) {

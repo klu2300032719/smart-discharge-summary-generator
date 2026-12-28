@@ -98,6 +98,13 @@
             <version>2.25.0</version>
         </dependency>
 
+        <!-- In-memory DB for tests only (free) -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Spring Boot JPA Test -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
