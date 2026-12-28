@@ -1,21 +1,33 @@
 # Base configuration. Contains NO secrets: every credential comes from an
-# environment variable. See ../../../../../ENVIRONMENT.md for the full list.
+# environment variable. See ENVIRONMENT.md (repo root) for the full list.
 # A local (git-ignored) application.properties may override anything here.
 
 server:
   port: ${SERVER_PORT:2819}
+  # Research prototype: bind to localhost only. Do NOT expose publicly
+  # (there is no real authentication until Module 6).
+  address: ${SERVER_ADDRESS:127.0.0.1}
 
 spring:
   application:
     name: discharge-backend
   datasource:
-    url: ${DB_URL:jdbc:mysql://localhost:3306/discharge_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
-    username: ${DB_USERNAME:root}
+    # Dedicated development database. The legacy 'discharge_db' is never used by default.
+    url: ${DB_URL:jdbc:mysql://localhost:3306/discharge_research_dev?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${DB_USERNAME:discharge_dev}
     password: ${DB_PASSWORD:}
   jpa:
     hibernate:
-      ddl-auto: ${DDL_AUTO:update}
+      # Schema is owned by Flyway (db/migration). Hibernate must not alter it.
+      ddl-auto: ${DDL_AUTO:none}
     open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
   servlet:
     multipart:
       max-file-size: 20MB
@@ -30,6 +42,21 @@ google:
     key: ${GOOGLE_API_KEY:}
 
 app:
+  security:
+    # Development-only identification via X-Actor-Id / X-Actor-Role headers. NOT real authentication.
+    dev-actor-headers: ${DEV_ACTOR_HEADERS:true}
+    # Reject /api/v2 requests that do not come from the loopback interface.
+    local-only: ${LOCAL_ONLY:true}
+  ledger:
+    # Secret for HMAC pseudonymisation of patient identifiers. REQUIRED to create cases.
+    pseudonym-secret: ${LEDGER_PSEUDONYM_SECRET:}
+    max-upload-bytes: 20971520
+    max-pages: 30
+    pdf-render-dpi: 300
+  extraction:
+    # Master switch for sending text to an EXTERNAL LLM (Groq). SYNTHETIC DATA ONLY.
+    allow-external-llm: ${ALLOW_EXTERNAL_LLM:false}
+    groq-model: ${GROQ_EXTRACTION_MODEL:llama-3.3-70b-versatile}
   # Where generated PDFs are written/read. Default keeps the legacy behaviour (working dir).
   pdf:
     dir: ${PDF_DIR:}
