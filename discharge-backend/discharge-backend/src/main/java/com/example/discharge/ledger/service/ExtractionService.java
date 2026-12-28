@@ -46,17 +46,19 @@ public class ExtractionService {
     private final DocumentService documents;
     private final ExtractionRunRepository runs;
     private final FactLedgerWriter writer;
+    private final ConflictService conflicts;
     private final TransactionTemplate tx;
     private final TransactionTemplate txNew;
     private final boolean allowExternalLlm;
 
     public ExtractionService(FactExtractor extractor, DocumentService documents, ExtractionRunRepository runs,
-                             FactLedgerWriter writer, PlatformTransactionManager tm,
+                             FactLedgerWriter writer, ConflictService conflicts, PlatformTransactionManager tm,
                              @Value("${app.extraction.allow-external-llm:false}") boolean allowExternalLlm) {
         this.extractor = extractor;
         this.documents = documents;
         this.runs = runs;
         this.writer = writer;
+        this.conflicts = conflicts;
         this.tx = new TransactionTemplate(tm);
         this.txNew = new TransactionTemplate(tm);
         this.txNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
@@ -124,6 +126,7 @@ public class ExtractionService {
             created++;
             if (f.getStatus() == FactStatus.FLAGGED) flagged++;
         }
+        conflicts.refresh(caseId);
         run.setStatus(RunStatus.COMPLETED);
         run.setRawResponse(out.rawResponse());
         run.setFactsCreated(created);
