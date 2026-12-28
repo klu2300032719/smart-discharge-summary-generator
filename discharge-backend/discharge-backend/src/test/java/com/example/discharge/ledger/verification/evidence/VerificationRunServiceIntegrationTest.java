@@ -393,6 +393,58 @@ class VerificationRunServiceIntegrationTest {
         assertEquals(0, next.factsStale());
     }
 
+    @Test
+    void simultaneousRequestsOnAnAbandonedRunNeverCreateTwoActiveRuns() throws Exception {
+        Seed s = seed();
+        VerificationRunEntity old = new VerificationRunEntity();
+        old.setId(id());
+        old.setCaseId(s.caseId());
+        old.setScope("CASE");
+        old.setTriggerType("MANUAL");
+        old.setRulesetVersion("x");
+        old.setEngineVersion("x");
+        old.setConfigHash("0".repeat(64));
+        old.setStatus("RUNNING");
+        old.setStartedAt(Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS));
+        old.setRequestedBy("ghost");
+        old.setActiveKey(s.caseId());
+        runs.saveAndFlush(old);
+
+        int n = 6;
+        CyclicBarrier barrier = new CyclicBarrier(n);
+        ExecutorService pool = Executors.newFixedThreadPool(n);
+        List<Future<Object>> futures = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            futures.add(pool.submit(() -> {
+                barrier.await(30, TimeUnit.SECONDS);
+                try {
+                    return service.run(s.caseId(), VerificationTriggerType.MANUAL, "racer");
+                } catch (Throwable t) {
+                    return t;
+                }
+            }));
+        }
+        int completed = 0;
+        List<String> others = new ArrayList<>();
+        for (Future<Object> f : futures) {
+            Object o = f.get(60, TimeUnit.SECONDS);
+            if (o instanceof RunSummary) completed++;
+            else if (!(o instanceof com.example.discharge.ledger.verification.service.VerificationAlreadyRunningException)) {
+                others.add(o.getClass().getName());
+            }
+        }
+        pool.shutdownNow();
+
+        // safety invariants (must always hold)
+        assertEquals("FAILED", runs.findById(old.getId()).orElseThrow().getStatus());
+        assertTrue(runs.findByActiveKey(s.caseId()).isEmpty(), "no run may stay RUNNING");
+        long running = runs.findByCaseIdOrderByStartedAtAsc(s.caseId()).stream().filter(r -> "RUNNING".equals(r.getStatus())).count();
+        assertEquals(0, running);
+        assertTrue(completed >= 1, "at least one request must win");
+        // contract: every loser must see VerificationAlreadyRunningException, nothing raw
+        assertEquals(List.of(), others, "unexpected exception types from losing requests");
+    }
+
     // ------------------------------------------------------------------ database-level guards
 
     @Test

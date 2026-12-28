@@ -26,6 +26,8 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 /**
  * Runs the deterministic evidence verification of one case.
@@ -79,6 +81,11 @@ public class VerificationRunService {
             Optional<String> active = recorder.activeRunId(caseId);
             if (active.isPresent()) throw new VerificationAlreadyRunningException(caseId, active.get());
             throw new IllegalArgumentException("Cannot start a verification run for case " + caseId + " (unknown case?)", e);
+        } catch (ObjectOptimisticLockingFailureException | PessimisticLockingFailureException e) {
+            // Lost a race with another request that is creating the run or recovering the same abandoned run
+            // (version-checked update of the old run, or a lock wait/deadlock on the single-flight index).
+            // Nothing was created by this request. Only raised by recorder.start; later steps are not covered.
+            throw new VerificationAlreadyRunningException(caseId, recorder.activeRunId(caseId).orElse(null));
         }
 
         try {
