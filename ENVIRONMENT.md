@@ -8,8 +8,8 @@ A local, git-ignored `application.properties` may also override any value.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DB_URL` | `jdbc:mysql://localhost:3306/discharge_db?createDatabaseIfNotExist=true&...` | MySQL JDBC URL |
-| `DB_USERNAME` | `root` | MySQL user |
+| `DB_URL` | `jdbc:mysql://localhost:3306/discharge_research_dev?...` | MySQL JDBC URL. The ledger uses `discharge_research_dev`; the app refuses to run migrations against `discharge_db`. |
+| `DB_USERNAME` | `discharge_dev` | MySQL user (restricted; never root) |
 | `DB_PASSWORD` | *(empty)* | MySQL password |
 | `GROQ_API_KEY` | *(empty)* | Groq (free tier) key for summary/medicines/chat. Without it, those calls return HTTP 503. |
 | `GOOGLE_API_KEY` | *(empty)* | Optional. Google Translate + server TTS. Without it, non-English summaries return HTTP 503 and the UI falls back to browser speech. |
@@ -23,7 +23,13 @@ A local, git-ignored `application.properties` may also override any value.
 | `TTS_POLLY_ENABLED` | `false` | Enable AWS Polly (English/Hindi) |
 | `AWS_REGION` | `ap-south-1` | Polly region |
 | `PDF_DIR` | *(working dir)* | Where generated PDFs are written |
-| `DDL_AUTO` | `update` | Hibernate schema mode |
+| `DDL_AUTO` | `none` | Hibernate schema mode. The schema is managed only by Flyway migrations. |
+| `LEDGER_PSEUDONYM_SECRET` | *(none, required, 16+ chars)* | Key for the HMAC that pseudonymises patient identifiers. The ledger API answers 503 without it. Keep it stable: changing it changes every pseudonym. |
+| `ALLOW_EXTERNAL_LLM` | `false` | Master switch for sending page text to an external LLM (Groq). Even when true, only documents uploaded with `declaredSynthetic=true` are sent. **Synthetic data only.** |
+| `GROQ_EXTRACTION_MODEL` | `llama-3.3-70b-versatile` | Groq model used for fact extraction (recorded on every run) |
+| `SERVER_ADDRESS` | `127.0.0.1` | Bind address. Keep it on loopback. |
+| `LOCAL_ONLY` | `true` | `/api/v2` rejects non-loopback callers |
+| `DEV_ACTOR_HEADERS` | `true` | Accept `X-Actor-Id` / `X-Actor-Role` headers as a **development-only** stand-in for login (until Module 6). When false the ledger API is disabled (503). |
 
 AWS credentials (only if you re-enable AWS) use the standard AWS provider chain
 (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, or a profile) - never put them in code.
