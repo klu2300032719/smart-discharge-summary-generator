@@ -8,6 +8,8 @@ import com.example.discharge.ledger.api.ApprovalGate;
 import com.example.discharge.ledger.api.FactSnapshotReader;
 import com.example.discharge.ledger.api.ReleaseHoldPolicy;
 import com.example.discharge.ledger.api.SourcePageReader;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -79,9 +81,16 @@ class VerificationArchitectureTest {
     }
 
     @Test
-    void verificationNeverTouchesJpaEntities() {
+    void verificationNeverTouchesModule1JpaEntities() {
+        // its own tables (verification.repository) are entities too; every OTHER entity is off limits
         noClasses().that().resideInAPackage(VERIFICATION)
-                .should().dependOnClassesThat().areAnnotatedWith(jakarta.persistence.Entity.class)
+                .should().dependOnClassesThat(new DescribedPredicate<JavaClass>("are entities outside the verification package") {
+                    @Override
+                    public boolean test(JavaClass c) {
+                        return c.isAnnotatedWith(jakarta.persistence.Entity.class)
+                                && !c.getPackageName().startsWith("com.example.discharge.ledger.verification");
+                    }
+                })
                 .check(classes);
     }
 
@@ -141,22 +150,61 @@ class VerificationArchitectureTest {
                 .check(classes);
     }
 
-    // ---- Phase 2A guard: the ledger.api contracts must not be implemented or used yet
+    // ---- Phase 2B guard: only the two READ contracts are implemented; approval/release stay unimplemented
+
+    private static final String LEDGER_SERVICE = "com.example.discharge.ledger.service..";
 
     @Test
-    void phase2aContractsHaveNoImplementationsYet() {
-        noClasses().should().implement(FactSnapshotReader.class).check(classes);
-        noClasses().should().implement(SourcePageReader.class).check(classes);
+    void approvalAndReleaseContractsStillHaveNoImplementationsOrUsers() {
         noClasses().should().implement(ApprovalGate.class).check(classes);
         noClasses().should().implement(ReleaseHoldPolicy.class).check(classes);
+        noClasses().should().dependOnClassesThat().haveFullyQualifiedName(ApprovalGate.class.getName())
+                .orShould().dependOnClassesThat().haveFullyQualifiedName(ReleaseHoldPolicy.class.getName())
+                .check(classes);
     }
 
     @Test
-    void phase2aNoModule1ClassUsesTheApprovalOrReleaseContracts() {
-        noClasses().that().resideInAPackage("com.example.discharge.ledger.service..")
-                .or().resideInAPackage("com.example.discharge.ledger.web..")
-                .should().dependOnClassesThat().haveFullyQualifiedName(ApprovalGate.class.getName())
-                .orShould().dependOnClassesThat().haveFullyQualifiedName(ReleaseHoldPolicy.class.getName())
+    void theReadContractsAreImplementedOnlyInsideTheLedgerServicePackage() {
+        noClasses().that().resideOutsideOfPackage(LEDGER_SERVICE).should().implement(FactSnapshotReader.class).check(classes);
+        noClasses().that().resideOutsideOfPackage(LEDGER_SERVICE).should().implement(SourcePageReader.class).check(classes);
+    }
+
+    @Test
+    void theReadAdaptersCannotWrite() {
+        noClasses().that().implement(FactSnapshotReader.class).or().implement(SourcePageReader.class)
+                .should().dependOnClassesThat().haveFullyQualifiedName("com.example.discharge.ledger.service.FactService")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName("com.example.discharge.ledger.service.FactLedgerWriter")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName("com.example.discharge.ledger.service.ConflictService")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName("com.example.discharge.ledger.service.RevisionRecorder")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName("com.example.discharge.ledger.repository.FactRevisionRepository")
+                .check(classes);
+        for (String write : new String[] {"save", "saveAll", "saveAndFlush", "delete", "deleteById", "deleteAll", "flush"}) {
+            noClasses().that().implement(FactSnapshotReader.class).or().implement(SourcePageReader.class)
+                    .should().callMethodWhere(target(name(write))).check(classes);
+        }
+    }
+
+    @Test
+    void verificationHasNoDependencyOnAnyLedgerRepository() {
+        // it may save to ITS OWN repositories only
+        noClasses().that().resideInAPackage(VERIFICATION)
+                .should().dependOnClassesThat().resideInAPackage("com.example.discharge.ledger.repository..")
+                .check(classes);
+    }
+
+    @Test
+    void verificationRepositoriesAreUsedOnlyByTheVerificationServiceLayer() {
+        noClasses().that().resideOutsideOfPackages("com.example.discharge.ledger.verification.service..",
+                        "com.example.discharge.ledger.verification.repository..")
+                .should().dependOnClassesThat().resideInAPackage("com.example.discharge.ledger.verification.repository..")
+                .check(classes);
+    }
+
+    @Test
+    void verificationHasNoWebLayerYetAndExposesNothingToPatients() {
+        noClasses().that().resideInAPackage(VERIFICATION)
+                .should().dependOnClassesThat().resideInAnyPackage("org.springframework.web..", "jakarta.servlet..",
+                        "com.example.discharge.controller..", "com.example.discharge.service..")
                 .check(classes);
     }
 }

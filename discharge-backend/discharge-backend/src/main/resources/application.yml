@@ -53,6 +53,19 @@ app:
     max-upload-bytes: 20971520
     max-pages: 30
     pdf-render-dpi: 300
+  verification:
+    # A RUNNING verification run older than this is treated as abandoned (process died) and marked FAILED
+    # when the next run of the same case starts.
+    abandoned-run-minutes: 15
+    # Research parameters of the evidence rules (E01-E07). These are UNCALIBRATED research defaults, NOT clinical
+    # thresholds; changing them changes the rule set's configuration hash. Unset keys use the defaults shown.
+    evidence:
+      maxEvidenceLength: 300         # Module 1's evidence length limit (GroundingVerifier)
+      e07.nearLengthRatio: 0.8       # evidence >= ratio * maxLength counts as "near the limit"
+      e07.minOcrConfidence: 60.0     # OCR confidence (0-100) below this is "low"
+      e07.minEvidenceLength: 3       # shorter evidence is "very short"
+      e04.negationWindowTokens: 6    # max distance (tokens) between a negation cue and the asserted text
+      e06.maxReportedOccurrences: 20 # cap on locations written into an ambiguity finding
   extraction:
     # Master switch for sending text to an EXTERNAL LLM (Groq). SYNTHETIC DATA ONLY.
     allow-external-llm: ${ALLOW_EXTERNAL_LLM:false}
