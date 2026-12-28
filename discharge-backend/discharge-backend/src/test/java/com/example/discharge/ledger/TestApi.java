@@ -28,6 +28,18 @@ final class TestApi {
         return m.group(1);
     }
 
+    /**
+     * Value of the single match of a JsonPath filter expression such as {@code $[?(@.type=='X')].status}.
+     * Filter expressions always yield a list, so appending [0] to them (.status[0]) silently returns an
+     * empty list instead of the first element; this helper reads the list and fails loudly on 0 or 2+ matches.
+     */
+    @SuppressWarnings("unchecked")
+    static <T> T only(String json, String filterPath) {
+        java.util.List<T> matches = com.jayway.jsonpath.JsonPath.read(json, filterPath);
+        if (matches.size() != 1) throw new AssertionError("expected exactly one match for " + filterPath + " but got " + matches.size());
+        return matches.get(0);
+    }
+
     static String createCase(MockMvc mvc) throws Exception {
         String body = mvc.perform(as(post("/api/v2/cases"), "OPERATOR").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"patientIdentifier\":\"SYNTH-" + UUID.randomUUID() + "\",\"language\":\"en\"}"))

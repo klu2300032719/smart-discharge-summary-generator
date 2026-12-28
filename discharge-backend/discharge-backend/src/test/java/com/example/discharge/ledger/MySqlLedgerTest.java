@@ -88,9 +88,9 @@ class MySqlLedgerTest {
                 .andReturn().getResponse().getContentAsString();
         String name = ((List<String>) JsonPath.read(facts, "$[?(@.factType=='MEDICATION_NAME')].factId")).get(0);
         String dur = ((List<String>) JsonPath.read(facts, "$[?(@.factType=='DURATION')].factId")).get(0);
-        assertEquals("FLAGGED", JsonPath.read(facts, "$[?(@.factType=='DURATION')].status[0]"));
+        assertEquals("FLAGGED", TestApi.<String>only(facts, "$[?(@.factType=='DURATION')].status"));
 
-        long v = ((Number) JsonPath.read(facts, "$[?(@.factType=='MEDICATION_NAME')].version[0]")).longValue();
+        long v = TestApi.<Number>only(facts, "$[?(@.factType=='MEDICATION_NAME')].version").longValue();
         mvc.perform(as(post("/api/v2/facts/" + name + "/approve"), "CLINICIAN").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"expectedVersion\":" + v + "}")).andExpect(status().isOk());
         // the same (now stale) version again -> optimistic locking
