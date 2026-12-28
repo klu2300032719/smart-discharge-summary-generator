@@ -56,6 +56,13 @@ public final class LanguageSupport {
         return find(value).orElse(BY_CODE.get("en"));
     }
 
+    /** Tesseract language codes of all supported languages (eng, tel, hin, ...). */
+    public static java.util.Set<String> knownTesseractCodes() {
+        java.util.Set<String> s = new java.util.LinkedHashSet<>();
+        for (Language l : BY_CODE.values()) s.add(l.tesseractCode());
+        return s;
+    }
+
     public static boolean isEnglish(String value) {
         return "en".equals(resolveOrEnglish(value).code());
     }

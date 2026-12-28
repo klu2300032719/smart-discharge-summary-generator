@@ -24,6 +24,19 @@ public class LocalFileStorageService implements FileStorage {
     }
 
     @Override
+    public byte[] read(String uri) {
+        try {
+            Path p = Paths.get(java.net.URI.create(uri)).toAbsolutePath().normalize();
+            if (!p.startsWith(dir)) {
+                throw new IllegalArgumentException("Path outside storage directory");
+            }
+            return Files.readAllBytes(p);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not read stored file", e);
+        }
+    }
+
+    @Override
     public String upload(File file) {
         try {
             Files.createDirectories(dir);
