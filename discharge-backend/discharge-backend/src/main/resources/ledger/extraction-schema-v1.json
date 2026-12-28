@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:smart-discharge:ledger-extraction:1.0",
+  "title": "Clinical fact extraction response (version 1.0)",
+  "description": "Every value must be copied verbatim from the page text; every item carries a verbatim evidence quote and the page number. Missing information is omitted (or null for optional medication fields), never guessed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "diagnoses", "medications", "allergies", "instructions", "follow_ups"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "diagnoses":    { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/item" } },
+    "medications":  { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/medication" } },
+    "allergies":    { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/item" } },
+    "instructions": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/item" } },
+    "follow_ups":   { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/item" } }
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "evidence", "page"],
+      "properties": {
+        "value":      { "type": "string", "minLength": 1, "maxLength": 300 },
+        "evidence":   { "type": "string", "minLength": 1, "maxLength": 300 },
+        "page":       { "type": "integer", "minimum": 1 },
+        "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    },
+    "optionalItem": {
+      "oneOf": [ { "type": "null" }, { "$ref": "#/$defs/item" } ]
+    },
+    "medication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name":      { "$ref": "#/$defs/item" },
+        "dose":      { "$ref": "#/$defs/optionalItem" },
+        "frequency": { "$ref": "#/$defs/optionalItem" },
+        "duration":  { "$ref": "#/$defs/optionalItem" },
+        "route":     { "$ref": "#/$defs/optionalItem" }
+      }
+    }
+  }
+}

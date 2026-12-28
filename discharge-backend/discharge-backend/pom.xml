@@ -55,6 +55,11 @@
             <groupId>net.sourceforge.tess4j</groupId>
             <artifactId>tess4j</artifactId>
             <version>5.4.0</version>
+            <exclusions>
+                <!-- Tess4J drags in PDFBox 2.x helpers; we use PDFBox 3 directly -->
+                <exclusion><groupId>org.apache.pdfbox</groupId><artifactId>pdfbox-tools</artifactId></exclusion>
+                <exclusion><groupId>org.apache.pdfbox</groupId><artifactId>pdfbox-debugger</artifactId></exclusion>
+            </exclusions>
         </dependency>
 
         <!-- iText PDF - existing dependency -->
@@ -96,6 +101,44 @@
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>textract</artifactId>
             <version>2.25.0</version>
+        </dependency>
+
+        <!-- Module 1: schema migrations (Flyway Community) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+        </dependency>
+
+        <!-- Module 1: PDF page rendering / text (Apache PDFBox) -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+        </dependency>
+
+        <!-- Module 1: strict JSON Schema validation of AI output (Jackson 3 based) -->
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>3.0.9</version>
+        </dependency>
+
+        <!-- Module 1: architecture tests (test scope) -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>1.4.1</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- In-memory DB for tests only (free) -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
         </dependency>
 
         <!-- Spring Boot JPA Test -->

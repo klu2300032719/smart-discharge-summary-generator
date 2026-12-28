@@ -1,5 +1,9 @@
 package com.example.discharge.service;
 
+import com.example.discharge.exception.ProcessingException;
+import com.example.discharge.util.LanguageSupport;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
@@ -10,12 +14,14 @@ import java.util.*;
 @Service
 public class AIService {
 
+    private static final Logger log = LoggerFactory.getLogger(AIService.class);
+
     private final RestTemplate restTemplate = new RestTemplate();
 
-    @Value("${groq.api.key}")
+    @Value("${groq.api.key:}")
     private String groqApiKey;
 
-    @Value("${google.api.key}")
+    @Value("${google.api.key:}")
     private String googleApiKey;
 
     // ================= SUMMARY =================
@@ -36,24 +42,38 @@ public class AIService {
     }
 
     // ================= TRANSLATION =================
+    /**
+     * @param languageCode a language code or name (te, telugu, te-IN ...)
+     * @throws ProcessingException (503) if translation is unavailable; a failure
+     *         is never returned as if it were translated text.
+     */
     public String translateSummary(String text, String languageCode) {
 
         if (languageCode == null || languageCode.isBlank()) return text;
+
+        LanguageSupport.Language target = LanguageSupport.find(languageCode)
+                .orElseThrow(() -> new ProcessingException(HttpStatus.BAD_REQUEST,
+                        "Unsupported language: " + languageCode));
+
+        if ("en".equals(target.code())) return text;
+
+        if (googleApiKey == null || googleApiKey.isBlank()) {
+            throw new ProcessingException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Translation is not configured (set GOOGLE_API_KEY). Choose English or configure a translation service.");
+        }
 
         try {
             String url = "https://translation.googleapis.com/language/translate/v2?key=" + googleApiKey;
 
             Map<String, String> body = new HashMap<>();
             body.put("q", text);
-            body.put("target", languageCode);
+            body.put("target", target.code());
             body.put("format", "text");
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
 
-            HttpEntity<Map<String, String>> request = new HttpEntity<>(body, headers);
-
-            Map response = restTemplate.postForObject(url, request, Map.class);
+            Map response = restTemplate.postForObject(url, new HttpEntity<>(body, headers), Map.class);
 
             Map data = (Map) response.get("data");
             List translations = (List) data.get("translations");
@@ -62,7 +82,8 @@ public class AIService {
             return first.get("translatedText").toString();
 
         } catch (Exception e) {
-            return "Translation failed.";
+            log.error("Translation failed: {}", e.toString());
+            throw new ProcessingException(HttpStatus.BAD_GATEWAY, "Translation service failed.", e);
         }
     }
 
@@ -92,7 +113,7 @@ public class AIService {
         return callGroqAPI(body);
     }
 
-    // ================= REMINDER (FIXED) =================
+    // ================= REMINDER (unchanged; not wired to an endpoint) =================
     public String generateReminder(String summary) {
 
         if (summary == null || summary.isBlank()) {
@@ -119,6 +140,11 @@ public class AIService {
     // ================= GROQ HELPER =================
     private String callGroqAPI(Map<String, Object> body) {
 
+        if (groqApiKey == null || groqApiKey.isBlank()) {
+            throw new ProcessingException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI service is not configured (set GROQ_API_KEY).");
+        }
+
         try {
             String url = "https://api.groq.com/openai/v1/chat/completions";
 
@@ -137,7 +163,8 @@ public class AIService {
             return message.get("content").toString();
 
         } catch (Exception e) {
-            return "AI failed.";
+            log.error("Groq call failed: {}", e.toString());
+            throw new ProcessingException(HttpStatus.BAD_GATEWAY, "AI service request failed.", e);
         }
     }
 }

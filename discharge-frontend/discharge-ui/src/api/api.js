@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const BASE = "http://localhost:2819";
+import { API_BASE as BASE } from "../config";
 
 export const generateSummary = (formData) =>
   axios.post(`${BASE}/generate`, formData);

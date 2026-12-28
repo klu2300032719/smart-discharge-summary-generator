@@ -1,0 +1,27 @@
+# Test configuration: in-memory H2 (MySQL mode), schema created by the real Flyway migrations.
+# No external services, no AWS.
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
+
+server:
+  address:
+
+app:
+  ledger:
+    pseudonym-secret: test-only-secret-not-for-real-use-0123456789
+  pdf:
+    dir: ${java.io.tmpdir}/discharge-test-pdfs
+  storage:
+    type: local
+    local-dir: ${java.io.tmpdir}/discharge-test-uploads
+  ocr:
+    cloud: none

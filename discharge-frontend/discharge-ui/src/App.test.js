@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('renders learn react link', () => {
+test('renders the application shell with upload form and assistant', () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  expect(screen.getByText(/Smart Discharge Summary/i)).toBeInTheDocument();
+  expect(screen.getByText(/Upload & Generate/i)).toBeInTheDocument();
+  expect(screen.getByText(/Medical Assistant/i)).toBeInTheDocument();
 });
