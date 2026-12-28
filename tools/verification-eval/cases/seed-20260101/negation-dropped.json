@@ -1,0 +1,56 @@
+{
+  "formatVersion" : "1.0",
+  "caseId" : "SYNTH-20260101-negation-dropped",
+  "seed" : 20260101,
+  "synthetic" : true,
+  "category" : "CORRUPTED",
+  "scenario" : "negation-dropped",
+  "description" : "The cited text negates the allergy but the extracted value states it.",
+  "documents" : [ {
+    "documentId" : "d1",
+    "documentType" : "DISCHARGE_NOTE",
+    "language" : "eng",
+    "pages" : [ {
+      "pageNo" : 1,
+      "text" : "SYNTHETIC TEST DOCUMENT - NOT A REAL PATIENT\nAllergies: No penicillin allergy\n"
+    } ]
+  } ],
+  "facts" : [ {
+    "key" : "allergy",
+    "factType" : "ALLERGY",
+    "groupKey" : null,
+    "extractedValue" : "penicillin allergy",
+    "currentValue" : "penicillin allergy",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "No penicillin allergy",
+    "evidenceStart" : 56,
+    "evidenceEnd" : 77
+  } ],
+  "expected" : {
+    "severityProvisional" : true,
+    "findings" : [ {
+      "ruleId" : "E04",
+      "findingType" : "ASSERTION_MISMATCH",
+      "severity" : "CRITICAL",
+      "primaryFactKey" : "allergy",
+      "comparisonFactKey" : null,
+      "reviewRequired" : true
+    } ],
+    "mustNotReport" : [ ],
+    "factStates" : [ {
+      "factKey" : "allergy",
+      "evidenceState" : "EXISTS",
+      "supportState" : "UNSUPPORTED"
+    } ],
+    "module1Baseline" : {
+      "groundingStatus" : {
+        "allergy" : "GROUNDED"
+      },
+      "conflictFlagged" : null
+    },
+    "notes" : "Module 1 reports GROUNDED because the value text occurs in the evidence (weakness F2, kept unchanged)."
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:smart-discharge:verification-eval:case:1.0",
+  "title": "Synthetic verification test case (format 1.0)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "caseId", "seed", "synthetic", "category", "scenario", "description", "documents", "facts", "expected"],
+  "properties": {
+    "formatVersion": { "const": "1.0" },
+    "caseId": { "type": "string", "pattern": "^SYNTH-[0-9]+-[a-z0-9-]+$" },
+    "seed": { "type": "integer" },
+    "synthetic": { "const": true },
+    "category": { "enum": ["CLEAN", "CORRUPTED", "NEGATIVE_CONTROL"] },
+    "scenario": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "description": { "type": "string", "minLength": 1 },
+    "documents": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/document" } },
+    "facts": { "type": "array", "items": { "$ref": "#/$defs/fact" } },
+    "expected": { "$ref": "#/$defs/expected" }
+  },
+  "$defs": {
+    "document": {
+      "type": "object", "additionalProperties": false,
+      "required": ["documentId", "documentType", "language", "pages"],
+      "properties": {
+        "documentId": { "type": "string" },
+        "documentType": { "enum": ["PRESCRIPTION", "DISCHARGE_NOTE", "LAB_REPORT", "OTHER"] },
+        "language": { "type": "string", "pattern": "^[a-z]{3}(\\+[a-z]{3})*$" },
+        "pages": { "type": "array", "minItems": 1, "items": {
+          "type": "object", "additionalProperties": false, "required": ["pageNo", "text"],
+          "properties": { "pageNo": { "type": "integer", "minimum": 1 }, "text": { "type": "string", "pattern": "SYNTHETIC TEST DOCUMENT" } } } }
+      }
+    },
+    "fact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "factType", "groupKey", "extractedValue", "currentValue", "status", "origin", "documentId", "pageNo", "evidenceText", "evidenceStart", "evidenceEnd"],
+      "properties": {
+        "key": { "type": "string" },
+        "factType": { "enum": ["DIAGNOSIS", "MEDICATION_NAME", "DOSE", "FREQUENCY", "DURATION", "ROUTE", "ALLERGY", "INSTRUCTION", "FOLLOW_UP"] },
+        "groupKey": { "type": ["string", "null"] },
+        "extractedValue": { "type": "string", "minLength": 1 },
+        "currentValue": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["UNVERIFIED", "FLAGGED", "APPROVED", "REJECTED"] },
+        "origin": { "enum": ["EXTRACTED", "MANUAL"] },
+        "documentId": { "type": "string" },
+        "pageNo": { "type": "integer", "minimum": 1 },
+        "evidenceText": { "type": "string", "minLength": 1 },
+        "evidenceStart": { "type": ["integer", "null"], "minimum": 0 },
+        "evidenceEnd": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "expected": {
+      "type": "object", "additionalProperties": false,
+      "required": ["severityProvisional", "findings", "mustNotReport", "factStates", "module1Baseline", "notes"],
+      "properties": {
+        "severityProvisional": { "const": true },
+        "findings": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["ruleId", "findingType", "severity", "primaryFactKey", "comparisonFactKey", "reviewRequired"],
+          "properties": {
+            "ruleId": { "type": "string", "pattern": "^[EMS][0-9]{2}$" },
+            "findingType": { "type": "string" },
+            "severity": { "enum": ["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+            "primaryFactKey": { "type": "string" },
+            "comparisonFactKey": { "type": ["string", "null"] },
+            "reviewRequired": { "type": "boolean" } } } },
+        "mustNotReport": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["findingType", "factKeys", "reason"],
+          "properties": { "findingType": { "type": "string" }, "factKeys": { "type": "array", "items": { "type": "string" } }, "reason": { "type": "string" } } } },
+        "factStates": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["factKey", "evidenceState", "supportState"],
+          "properties": {
+            "factKey": { "type": "string" },
+            "evidenceState": { "enum": ["NONE", "EXISTS", "NOT_ASSESSED"] },
+            "supportState": { "enum": ["UNSUPPORTED", "AMBIGUOUS", "TEXTUALLY_SUPPORTED", "NOT_ASSESSED"] } } } },
+        "module1Baseline": {
+          "type": "object", "additionalProperties": false, "required": ["groundingStatus", "conflictFlagged"],
+          "properties": {
+            "groundingStatus": { "type": "object", "additionalProperties": { "type": "string" } },
+            "conflictFlagged": { "type": ["boolean", "null"] } } },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}

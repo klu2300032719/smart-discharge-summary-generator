@@ -1,0 +1,86 @@
+{
+  "formatVersion" : "1.0",
+  "caseId" : "SYNTH-20260101-negation-conflict",
+  "seed" : 20260101,
+  "synthetic" : true,
+  "category" : "CORRUPTED",
+  "scenario" : "negation-conflict",
+  "description" : "Two documents state and deny the same allergy. Both are kept; neither is chosen.",
+  "documents" : [ {
+    "documentId" : "d1",
+    "documentType" : "PRESCRIPTION",
+    "language" : "eng",
+    "pages" : [ {
+      "pageNo" : 1,
+      "text" : "SYNTHETIC TEST DOCUMENT - NOT A REAL PATIENT\nAllergies: penicillin allergy\n"
+    } ]
+  }, {
+    "documentId" : "d2",
+    "documentType" : "DISCHARGE_NOTE",
+    "language" : "eng",
+    "pages" : [ {
+      "pageNo" : 1,
+      "text" : "SYNTHETIC TEST DOCUMENT - NOT A REAL PATIENT\nAllergies: No penicillin allergy\n"
+    } ]
+  } ],
+  "facts" : [ {
+    "key" : "affirmed",
+    "factType" : "ALLERGY",
+    "groupKey" : null,
+    "extractedValue" : "penicillin allergy",
+    "currentValue" : "penicillin allergy",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "penicillin allergy",
+    "evidenceStart" : 56,
+    "evidenceEnd" : 74
+  }, {
+    "key" : "negated",
+    "factType" : "ALLERGY",
+    "groupKey" : null,
+    "extractedValue" : "No penicillin allergy",
+    "currentValue" : "No penicillin allergy",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d2",
+    "pageNo" : 1,
+    "evidenceText" : "No penicillin allergy",
+    "evidenceStart" : 56,
+    "evidenceEnd" : 77
+  } ],
+  "expected" : {
+    "severityProvisional" : true,
+    "findings" : [ {
+      "ruleId" : "S01",
+      "findingType" : "NEGATION_CONFLICT",
+      "severity" : "CRITICAL",
+      "primaryFactKey" : "affirmed",
+      "comparisonFactKey" : "negated",
+      "reviewRequired" : true
+    } ],
+    "mustNotReport" : [ {
+      "findingType" : "ASSERTION_MISMATCH",
+      "factKeys" : [ "affirmed", "negated" ],
+      "reason" : "each value is faithfully stated by its own evidence"
+    } ],
+    "factStates" : [ {
+      "factKey" : "affirmed",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "negated",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    } ],
+    "module1Baseline" : {
+      "groundingStatus" : {
+        "affirmed" : "GROUNDED",
+        "negated" : "GROUNDED"
+      },
+      "conflictFlagged" : null
+    },
+    "notes" : "Document chronology is unknown and must not be inferred from upload order."
+  }
+}

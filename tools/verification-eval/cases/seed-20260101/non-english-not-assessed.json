@@ -1,0 +1,75 @@
+{
+  "formatVersion" : "1.0",
+  "caseId" : "SYNTH-20260101-non-english-not-assessed",
+  "seed" : 20260101,
+  "synthetic" : true,
+  "category" : "NEGATIVE_CONTROL",
+  "scenario" : "non-english-not-assessed",
+  "description" : "Hindi-script source text: language-specific rules do not exist yet, so nothing may be assessed or reported.",
+  "documents" : [ {
+    "documentId" : "d1",
+    "documentType" : "PRESCRIPTION",
+    "language" : "hin",
+    "pages" : [ {
+      "pageNo" : 1,
+      "text" : "SYNTHETIC TEST DOCUMENT - NOT A REAL PATIENT\nटैब पैरासिटामोल 500 mg दिन में दो बार\n"
+    } ]
+  } ],
+  "facts" : [ {
+    "key" : "name",
+    "factType" : "MEDICATION_NAME",
+    "groupKey" : "g1",
+    "extractedValue" : "पैरासिटामोल",
+    "currentValue" : "पैरासिटामोल",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "टैब पैरासिटामोल 500 mg",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 67
+  }, {
+    "key" : "dose",
+    "factType" : "DOSE",
+    "groupKey" : "g1",
+    "extractedValue" : "500 mg",
+    "currentValue" : "500 mg",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "टैब पैरासिटामोल 500 mg",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 67
+  } ],
+  "expected" : {
+    "severityProvisional" : true,
+    "findings" : [ ],
+    "mustNotReport" : [ {
+      "findingType" : "VALUE_NOT_SUPPORTED",
+      "factKeys" : [ "name", "dose" ],
+      "reason" : "not assessed"
+    }, {
+      "findingType" : "ASSERTION_MISMATCH",
+      "factKeys" : [ "name", "dose" ],
+      "reason" : "not assessed"
+    } ],
+    "factStates" : [ {
+      "factKey" : "name",
+      "evidenceState" : "EXISTS",
+      "supportState" : "NOT_ASSESSED"
+    }, {
+      "factKey" : "dose",
+      "evidenceState" : "EXISTS",
+      "supportState" : "NOT_ASSESSED"
+    } ],
+    "module1Baseline" : {
+      "groundingStatus" : {
+        "dose" : "GROUNDED",
+        "name" : "GROUNDED"
+      },
+      "conflictFlagged" : null
+    },
+    "notes" : "Non-English facts must be NOT_ASSESSED (never PASS) until language-specific rules exist."
+  }
+}
