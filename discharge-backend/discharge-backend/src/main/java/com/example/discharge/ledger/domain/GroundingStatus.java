@@ -10,6 +10,8 @@ public enum GroundingStatus {
     EVIDENCE_NOT_FOUND,
     /** Evidence exists, but the extracted value is not supported by it. */
     VALUE_NOT_IN_EVIDENCE,
+    /** The quote is implausibly long (it could 'support' almost any value). */
+    EVIDENCE_TOO_BROAD,
     /** The referenced page does not exist in the document. */
     PAGE_NOT_FOUND;
 
