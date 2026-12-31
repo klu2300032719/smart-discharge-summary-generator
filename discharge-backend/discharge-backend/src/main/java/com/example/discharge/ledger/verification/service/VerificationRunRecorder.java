@@ -1,7 +1,7 @@
 package com.example.discharge.ledger.verification.service;
 
+import com.example.discharge.ledger.api.EvidenceSnapshot;
 import com.example.discharge.ledger.api.FactSnapshot;
-import com.example.discharge.ledger.api.FactSnapshotReader;
 import com.example.discharge.ledger.verification.domain.FactVerificationResult;
 import com.example.discharge.ledger.verification.domain.VerificationFinding;
 import com.example.discharge.ledger.verification.domain.VerificationRunStatus;
@@ -19,9 +19,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -47,15 +50,15 @@ public class VerificationRunRecorder {
     private final VerificationRunRepository runs;
     private final VerificationFindingRepository findings;
     private final FactVerificationResultRepository results;
-    private final FactSnapshotReader facts;
+    private final VerificationSnapshotLoader loader;
     private final Clock clock;
 
     public VerificationRunRecorder(VerificationRunRepository runs, VerificationFindingRepository findings,
-                                   FactVerificationResultRepository results, FactSnapshotReader facts, Clock clock) {
+                                   FactVerificationResultRepository results, VerificationSnapshotLoader loader, Clock clock) {
         this.runs = runs;
         this.findings = findings;
         this.results = results;
-        this.facts = facts;
+        this.loader = loader;
         this.clock = clock;
     }
 
@@ -111,7 +114,24 @@ public class VerificationRunRecorder {
 
         // Re-check the fact versions immediately before persisting: a fact edited during the run makes its
         // result stale. Stale results are kept (flagged) but produce no findings.
-        Map<String, Long> currentVersions = facts.factsOfCase(plan.caseId()).stream()
+        // The current facts are read in a NEW transaction (fresh snapshot, see the loader), never from this
+        // transaction's possibly older REPEATABLE READ snapshot.
+        List<FactSnapshot> currentFacts = loader.currentFacts(plan.caseId());
+
+        // Case-level guard: a fact ADDED or REMOVED since the snapshot was loaded makes the whole snapshot outdated
+        // (pairings, duplicate/missing-attribute judgements ...). Nothing is persisted; the run FAILS (see service).
+        if (!FactSetFingerprint.of(currentFacts).equals(plan.factSetFingerprint())) {
+            Set<String> before = plan.facts().stream().map(FactSnapshot::factId).collect(Collectors.toCollection(TreeSet::new));
+            Set<String> after = currentFacts.stream().map(FactSnapshot::factId).collect(Collectors.toCollection(TreeSet::new));
+            Set<String> added = new TreeSet<>(after);
+            added.removeAll(before);
+            Set<String> removed = new TreeSet<>(before);
+            removed.removeAll(after);
+            throw new FactSetChangedException("fact set of case " + plan.caseId() + " changed during the run (added="
+                    + added.size() + ", removed=" + removed.size() + "); the snapshot is outdated, run again");
+        }
+
+        Map<String, Long> currentVersions = currentFacts.stream()
                 .collect(Collectors.toMap(FactSnapshot::factId, FactSnapshot::version));
         Set<String> stale = new HashSet<>();
         for (FactSnapshot f : plan.facts()) {
@@ -119,12 +139,25 @@ public class VerificationRunRecorder {
             if (currentVersion == null || currentVersion != f.version()) stale.add(f.factId());
         }
 
+        // A finding depends on its primary fact, its comparison fact AND every declared dependency fact (name facts
+        // used for pairing, sibling facts of an entry, ...). If ANY of them changed during the run, the finding is
+        // outdated: it is not persisted, and the results of every fact it depends on are marked stale.
+        Set<String> staleResults = new HashSet<>(stale);
+        Set<String> outdated = new HashSet<>();
+        for (VerificationFinding f : plan.findings()) {
+            Set<String> deps = f.allDependencyFactIds();
+            if (deps.stream().anyMatch(stale::contains)) {
+                outdated.add(f.id());
+                staleResults.addAll(deps);
+            }
+        }
+
         for (FactVerificationResult r : plan.results()) {
-            results.save(resultEntity(r, plan, stale.contains(r.factId()), now));
+            results.save(resultEntity(r, plan, staleResults.contains(r.factId()), now));
         }
         int created = 0;
         for (VerificationFinding f : plan.findings()) {
-            if (stale.contains(f.primaryFactId())) continue;
+            if (outdated.contains(f.id())) continue;
             findings.save(findingEntity(f));
             created++;
         }
@@ -133,12 +166,12 @@ public class VerificationRunRecorder {
 
         run.setInputHash(plan.inputHash());
         run.setFactsAssessed(plan.results().size());
-        run.setFactsStale(stale.size());
+        run.setFactsStale(staleResults.size());
         run.setFindingsCreated(created);
         finish(run, VerificationRunStatus.COMPLETED, now, null);
         runs.saveAndFlush(run);
         return new RunSummary(run.getId(), plan.caseId(), VerificationRunStatus.COMPLETED, plan.rulesetVersion(),
-                plan.configHash(), plan.inputHash(), plan.results().size(), stale.size(), created);
+                plan.configHash(), plan.inputHash(), plan.results().size(), staleResults.size(), created);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -178,6 +211,23 @@ public class VerificationRunRecorder {
         return e;
     }
 
+    /**
+     * The finding table snapshots only the primary evidence in columns. The comparison evidence is frozen into the
+     * details JSON (comparisonEvidence.*), so the finding stays explainable even if the compared fact changes later.
+     */
+    static Map<String, String> withComparisonEvidence(VerificationFinding f) {
+        EvidenceSnapshot ev = f.comparisonEvidence();
+        if (ev == null) return f.details();
+        Map<String, String> d = new TreeMap<>(f.details());
+        d.put("comparisonEvidence.documentId", ev.documentId());
+        d.put("comparisonEvidence.pageNo", String.valueOf(ev.pageNo()));
+        d.put("comparisonEvidence.text", ev.text());
+        if (ev.start() != null) d.put("comparisonEvidence.start", String.valueOf(ev.start()));
+        if (ev.end() != null) d.put("comparisonEvidence.end", String.valueOf(ev.end()));
+        if (ev.pageContentHash() != null) d.put("comparisonEvidence.pageHash", ev.pageContentHash());
+        return d;
+    }
+
     private static VerificationFindingEntity findingEntity(VerificationFinding f) {
         VerificationFindingEntity e = new VerificationFindingEntity();
         e.setId(f.id());
@@ -200,7 +250,7 @@ public class VerificationRunRecorder {
         e.setEvidencePageHash(f.primaryEvidence().pageContentHash());
         e.setExplanationTemplate(f.explanationTemplate());
         e.setExplanationParams(VerificationJson.map(f.explanationParams()));
-        e.setDetails(VerificationJson.map(f.details()));
+        e.setDetails(VerificationJson.map(withComparisonEvidence(f)));
         e.setCreatedAt(f.createdAt());
         return e;
     }

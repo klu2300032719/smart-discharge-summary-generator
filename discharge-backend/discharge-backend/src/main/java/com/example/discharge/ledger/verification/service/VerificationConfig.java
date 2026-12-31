@@ -2,7 +2,8 @@ package com.example.discharge.ledger.verification.service;
 
 import com.example.discharge.ledger.verification.rules.RuleSet;
 import com.example.discharge.ledger.verification.rules.evidence.EvidenceRuleConfig;
-import com.example.discharge.ledger.verification.rules.evidence.EvidenceRules;
+import com.example.discharge.ledger.verification.rules.VerificationRuleSets;
+import com.example.discharge.ledger.verification.rules.medication.MedicationRuleConfig;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
@@ -39,8 +40,17 @@ public class VerificationConfig {
     }
 
     @Bean
-    public RuleSet evidenceRuleSet(EvidenceRuleConfig config) {
-        return EvidenceRules.ruleSet(config);
+    public MedicationRuleConfig medicationRuleConfig(Environment env) {
+        Map<String, String> p = new HashMap<>();
+        String required = env.getProperty("app.verification.medication." + MedicationRuleConfig.REQUIRED_FIELDS);
+        if (required != null) p.put(MedicationRuleConfig.REQUIRED_FIELDS, required);
+        return MedicationRuleConfig.from(p);
+    }
+
+    /** E01-E07 (Module 2B, unchanged) plus the medication rules (Module 2C): one rule set, one engine. */
+    @Bean
+    public RuleSet verificationRuleSet(EvidenceRuleConfig evidenceConfig, MedicationRuleConfig medicationConfig) {
+        return VerificationRuleSets.combined(evidenceConfig, medicationConfig);
     }
 
     @Bean
@@ -50,10 +60,10 @@ public class VerificationConfig {
 
     @Bean
     public VerificationRunService verificationRunService(VerificationRunRecorder recorder,
-                                                         VerificationSnapshotLoader loader, RuleSet evidenceRuleSet,
+                                                         VerificationSnapshotLoader loader, RuleSet verificationRuleSet,
                                                          EvidenceRuleConfig config, Clock verificationClock,
                                                          @Value("${app.verification.abandoned-run-minutes:15}") long abandonedMinutes) {
-        return new VerificationRunService(recorder, loader, evidenceRuleSet, config, verificationClock,
+        return new VerificationRunService(recorder, loader, verificationRuleSet, config, verificationClock,
                 Duration.ofMinutes(abandonedMinutes));
     }
 }

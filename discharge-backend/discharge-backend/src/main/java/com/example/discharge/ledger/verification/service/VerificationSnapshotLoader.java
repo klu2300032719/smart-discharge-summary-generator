@@ -6,6 +6,7 @@ import com.example.discharge.ledger.api.SourcePageReader;
 import com.example.discharge.ledger.api.SourcePageSnapshot;
 import java.util.List;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -28,5 +29,15 @@ public class VerificationSnapshotLoader {
     @Transactional(readOnly = true)
     public Snapshot load(String caseId) {
         return new Snapshot(facts.factsOfCase(caseId), pages.pagesOfCase(caseId));
+    }
+
+    /**
+     * The facts of the case as they are committed NOW, read in a NEW transaction. On MySQL REPEATABLE READ a read
+     * inside an already open transaction keeps seeing that transaction's snapshot and would miss a fact committed by
+     * someone else in the meantime; a fresh transaction (and so a fresh snapshot) does not.
+     */
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    public List<FactSnapshot> currentFacts(String caseId) {
+        return facts.factsOfCase(caseId);
     }
 }

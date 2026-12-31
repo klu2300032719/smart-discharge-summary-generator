@@ -15,6 +15,7 @@ import com.example.discharge.ledger.verification.rules.RuleSet;
 import com.example.discharge.ledger.verification.rules.VerificationRule;
 import com.example.discharge.ledger.verification.rules.evidence.EvidenceRuleConfig;
 import com.example.discharge.ledger.verification.rules.evidence.EvidenceRules;
+import com.example.discharge.ledger.verification.rules.VerificationRuleSets;
 import com.example.discharge.ledger.verification.service.*;
 import java.time.Clock;
 import java.time.Duration;
@@ -93,8 +94,19 @@ class VerificationRunServiceIntegrationTest {
     }
 
     ClinicalFact newFact(String caseId, String docId, FactType type, String value, String page, String quote) {
+        return newFact(caseId, docId, type, value, page, quote, null);
+    }
+
+    /** Number of persisted findings of the evidence rules (E01-E07) of a run. */
+    long evidenceFindings(String runId) {
+        return findings.findByRunId(runId).stream().filter(x -> x.getRuleId().startsWith("E")).count();
+    }
+
+    ClinicalFact newFact(String caseId, String docId, FactType type, String value, String page, String quote,
+                         String groupId) {
         int s = page.indexOf(quote);
         ClinicalFact f = new ClinicalFact();
+        f.setGroupId(groupId);
         f.setId(id());
         f.setCaseId(caseId);
         f.setFactType(type);
@@ -122,8 +134,8 @@ class VerificationRunServiceIntegrationTest {
         String c = newCase();
         String d = newDoc(c);
         newPage(d, 1, PAGE, "eng");
-        ClinicalFact med = newFact(c, d, FactType.MEDICATION_NAME, "Paracetamol", PAGE, "Paracetamol");
-        ClinicalFact dose = newFact(c, d, FactType.DOSE, "500 mg", PAGE, "1500 mg"); // 500 is a substring of 1500
+        ClinicalFact med = newFact(c, d, FactType.MEDICATION_NAME, "Paracetamol", PAGE, "Paracetamol", "g1");
+        ClinicalFact dose = newFact(c, d, FactType.DOSE, "500 mg", PAGE, "1500 mg", "g1"); // 500 is a substring of 1500
         return new Seed(c, d, med, dose);
     }
 
@@ -161,7 +173,7 @@ class VerificationRunServiceIntegrationTest {
         assertNull(run.getActiveKey());
         assertNotNull(run.getFinishedAt());
         assertEquals(64, run.getInputHash().length());
-        assertEquals(EvidenceRules.RULESET_VERSION, run.getRulesetVersion());
+        assertEquals(VerificationRuleSets.RULESET_VERSION, run.getRulesetVersion());
         assertEquals(2, run.getFactsAssessed());
         assertEquals(0, run.getFactsStale());
         assertEquals(1, run.getFindingsCreated());
@@ -172,7 +184,9 @@ class VerificationRunServiceIntegrationTest {
             assertEquals("NOT_ASSESSED", x.getClinicalValidationState());
             assertFalse(x.isStale());
             assertEquals(64, x.getInputHash().length());
-            assertEquals(7, VerificationJson.readOutcomes(x.getRuleOutcomes()).size());
+            List<Map<String, String>> outcomes = VerificationJson.readOutcomes(x.getRuleOutcomes());
+            assertEquals(15, outcomes.size()); // E01-E07 + M01-M07, M09
+            assertEquals(7, outcomes.stream().filter(o -> o.get("ruleId").startsWith("E")).count());
         });
         FactVerificationResultEntity med = res.stream().filter(x -> x.getFactId().equals(s.goodMed().getId())).findFirst().orElseThrow();
         FactVerificationResultEntity dose = res.stream().filter(x -> x.getFactId().equals(s.badDose().getId())).findFirst().orElseThrow();
@@ -246,7 +260,7 @@ class VerificationRunServiceIntegrationTest {
         newFact(c, d, FactType.DOSE, "500 mg", PAGE, "1500 mg");
         RunSummary r = run(c);
         assertEquals(2, r.factsAssessed());
-        assertEquals(2, r.findingsCreated());
+        assertEquals(2, evidenceFindings(r.runId())); // plus one M07 group_id_missing review finding per fact
     }
 
     @Test
@@ -256,7 +270,7 @@ class VerificationRunServiceIntegrationTest {
         newPage(d, 1, "Tab Paracetamol 1500 mg", "hin");
         ClinicalFact f = newFact(c, d, FactType.DOSE, "500 mg", "Tab Paracetamol 1500 mg", "1500 mg");
         RunSummary r = run(c);
-        assertEquals(0, r.findingsCreated());
+        assertEquals(0, evidenceFindings(r.runId()));
         FactVerificationResultEntity x = results.findByFactId(f.getId()).get(0);
         assertEquals("NOT_ASSESSED", x.getSupportState());
         assertEquals("EXISTS", x.getEvidenceState());
@@ -286,6 +300,255 @@ class VerificationRunServiceIntegrationTest {
         return new VerificationRunService(recorder, loader, rs, CONFIG, clock, Duration.ofMinutes(15));
     }
 
+    /** E01-E07 and M01-M09 (the production rule set) plus a test rule. */
+    private VerificationRunService withAll(VerificationRule extra) {
+        List<VerificationRule> all = new ArrayList<>(VerificationRuleSets.combined(CONFIG,
+                com.example.discharge.ledger.verification.rules.medication.MedicationRuleConfig.defaults()).rules());
+        all.add(extra);
+        RuleSet rs = new RuleSet(VerificationRuleSets.RULESET_VERSION + "+test", all, CONFIG.toMap());
+        return new VerificationRunService(recorder, loader, rs, CONFIG, clock, Duration.ofMinutes(15));
+    }
+
+    static final String MPAGE = "Tab Metformin 500 mg daily. Tab Metformin 850 mg daily.";
+
+    String conflictingDoseCase(String[] doseIds) {
+        String c = newCase();
+        String d = newDoc(c);
+        newPage(d, 1, MPAGE, "eng");
+        newFact(c, d, FactType.MEDICATION_NAME, "Metformin", MPAGE, "Metformin", "g1");
+        doseIds[0] = newFact(c, d, FactType.DOSE, "500 mg", MPAGE, "500 mg", "g1").getId();
+        newFact(c, d, FactType.MEDICATION_NAME, "Metformin", MPAGE, "Metformin", "g2");
+        doseIds[1] = newFact(c, d, FactType.DOSE, "850 mg", MPAGE, "850 mg", "g2").getId();
+        return c;
+    }
+
+    @Test
+    void medicationFindingPersistsBothFactsComparisonEvidenceAndSupportStatesInDetails() {
+        String[] dose = new String[2];
+        String c = conflictingDoseCase(dose);
+        RunSummary r = run(c);
+        List<VerificationFindingEntity> m = findings.findByRunId(r.runId()).stream()
+                .filter(x -> x.getRuleId().equals("M02")).toList();
+        assertEquals(1, m.size());
+        VerificationFindingEntity f = m.get(0);
+        assertEquals(dose[0], f.getPrimaryFactId());
+        assertEquals(dose[1], f.getComparisonFactId());
+        assertEquals("HIGH", f.getSeverity());
+        assertTrue(f.isReviewRequired());
+        assertEquals("500 mg", f.getEvidenceText());
+        Map<String, String> d = VerificationJson.readMap(f.getDetails());
+        assertEquals("850 mg", d.get("comparisonEvidence.text"));
+        assertEquals(String.valueOf(MPAGE.indexOf("850 mg")), d.get("comparisonEvidence.start"));
+        assertEquals(ContentHashes.sha256Hex(MPAGE), d.get("comparisonEvidence.pageHash"));
+        assertEquals("TEXTUALLY_SUPPORTED", d.get("primary.supportState"));
+        assertEquals("TEXTUALLY_SUPPORTED", d.get("comparison.supportState"));
+        assertEquals("EXISTS", d.get("comparison.evidenceState"));
+        assertEquals("500 mg", d.get("primary.value"));
+        assertEquals("850 mg", d.get("comparison.value"));
+        // consistency findings never change the clinical validation level
+        results.findByRunId(r.runId()).forEach(x -> assertEquals("NOT_ASSESSED", x.getClinicalValidationState()));
+    }
+
+    @Test
+    void aChangedComparisonFactMakesBothResultsStaleAndPersistsNoFindingBasedOnTheOutdatedComparison() {
+        String[] dose = new String[2];
+        String c = conflictingDoseCase(dose);
+        VerificationRunService mutating = withAll(rule(ctx -> {
+            ClinicalFact f = facts.findById(dose[1]).orElseThrow(); // the COMPARISON fact of the M02 finding
+            f.setCurrentValue("500 mg");
+            f.setUpdatedAt(Instant.now());
+            facts.saveAndFlush(f);
+        }));
+        RunSummary r = mutating.run(c, VerificationTriggerType.MANUAL, "a");
+        assertTrue(findings.findByRunId(r.runId()).stream().noneMatch(x -> x.getRuleId().startsWith("M0") && x.getRuleId().equals("M02")));
+        assertTrue(results.findByFactId(dose[1]).get(0).isStale());
+        assertTrue(results.findByFactId(dose[0]).get(0).isStale()); // its comparison is outdated too
+        assertEquals(4, r.factsStale()); // both dose facts and the two name facts the pairing depended on
+        // the next run sees the new value and finds equal doses: no dose mismatch
+        RunSummary next = run(c);
+        assertTrue(findings.findByRunId(next.runId()).stream().noneMatch(x -> x.getRuleId().equals("M02")));
+    }
+
+    // ---- dependency-aware stale handling (facts a finding depends on beyond its primary/comparison fact)
+
+    static final String DPAGE = "Tab Metformin 500 mg once daily. Tab Metformin 850 mg once daily. "
+            + "Tab Aspirin 75 mg once daily. Tab Aspirin 150 mg once daily.";
+
+    ClinicalFact addMed(String c, String d, String group, FactType type, String value, String quote) {
+        return newFact(c, d, type, value, DPAGE, quote, group);
+    }
+
+    String lastDoc;
+
+    String dependencyCase() {
+        String c = newCase();
+        String d = newDoc(c);
+        newPage(d, 1, DPAGE, "eng");
+        lastDoc = d;
+        return c;
+    }
+
+    ClinicalFact fact(String caseId, String group, FactType type) {
+        return facts.findByCaseId(caseId).stream()
+                .filter(f -> group.equals(f.getGroupId()) && f.getFactType() == type).findFirst().orElseThrow();
+    }
+
+    void change(String factId, String value) {
+        ClinicalFact f = facts.findById(factId).orElseThrow();
+        f.setCurrentValue(value);
+        f.setUpdatedAt(Instant.now());
+        facts.saveAndFlush(f);
+    }
+
+    boolean hasFinding(String runId, String rule, String primaryFactId) {
+        return findings.findByRunId(runId).stream()
+                .anyMatch(x -> x.getRuleId().equals(rule) && x.getPrimaryFactId().equals(primaryFactId));
+    }
+
+    boolean stale(String factId) {
+        return results.findByFactId(factId).get(0).isStale();
+    }
+
+    @Test
+    void aChangedNameFactUsedForPairingDropsTheDoseFindingAndMarksTheDependenciesStale() {
+        String c = dependencyCase();
+        String d = lastDoc;
+        ClinicalFact n1 = addMed(c, d, "g1", FactType.MEDICATION_NAME, "Metformin", "Metformin");
+        ClinicalFact d1 = addMed(c, d, "g1", FactType.DOSE, "500 mg", "500 mg");
+        ClinicalFact n2 = addMed(c, d, "g2", FactType.MEDICATION_NAME, "Metformin", "Metformin");
+        ClinicalFact d2 = addMed(c, d, "g2", FactType.DOSE, "850 mg", "850 mg");
+        ClinicalFact n3 = addMed(c, d, "g3", FactType.MEDICATION_NAME, "Aspirin", "Aspirin");
+        ClinicalFact d3 = addMed(c, d, "g3", FactType.DOSE, "75 mg", "75 mg");
+        ClinicalFact n4 = addMed(c, d, "g4", FactType.MEDICATION_NAME, "Aspirin", "Aspirin");
+        ClinicalFact d4 = addMed(c, d, "g4", FactType.DOSE, "150 mg", "150 mg");
+
+        RunSummary r = withAll(rule(ctx -> change(n2.getId(), "Metformin XR"))).run(c, VerificationTriggerType.MANUAL, "a");
+
+        assertFalse(hasFinding(r.runId(), "M02", d1.getId()), "outdated pairing must not be persisted");
+        assertTrue(hasFinding(r.runId(), "M02", d3.getId()), "the unrelated Aspirin finding is still persisted");
+        for (ClinicalFact x : List.of(n1, d1, n2, d2)) assertTrue(stale(x.getId()), x.getFactType() + " should be stale");
+        for (ClinicalFact x : List.of(n3, d3, n4, d4)) assertFalse(stale(x.getId()), x.getFactType() + " must not be stale");
+
+        // a normal run afterwards sees the changed name: the entries are no longer paired
+        RunSummary next = run(c);
+        assertFalse(hasFinding(next.runId(), "M02", d1.getId()));
+        assertTrue(hasFinding(next.runId(), "M02", d3.getId()));
+    }
+
+    @Test
+    void aChangedSiblingFactDropsTheIncompleteEntryFinding() {
+        String c = dependencyCase();
+        String d = lastDoc;
+        // g1: name plus TWO doses (dose_duplicate); g2: name only (dose_missing), unaffected
+        ClinicalFact n1 = addMed(c, d, "g1", FactType.MEDICATION_NAME, "Metformin", "Metformin");
+        ClinicalFact a = addMed(c, d, "g1", FactType.DOSE, "500 mg", "500 mg");
+        ClinicalFact b = addMed(c, d, "g1", FactType.DOSE, "850 mg", "850 mg");
+        ClinicalFact n2 = addMed(c, d, "g2", FactType.MEDICATION_NAME, "Aspirin", "Aspirin");
+
+        RunSummary r = withAll(rule(ctx -> change(b.getId(), "500 mg"))).run(c, VerificationTriggerType.MANUAL, "a");
+
+        assertFalse(hasFinding(r.runId(), "M07", n1.getId()), "outdated entry finding must not be persisted");
+        assertTrue(hasFinding(r.runId(), "M07", n2.getId()), "the unchanged entry's finding is still persisted");
+        for (ClinicalFact x : List.of(n1, a, b)) assertTrue(stale(x.getId()));
+        assertFalse(stale(n2.getId()));
+    }
+
+    @Test
+    void aChangedAttributeFactDropsTheDuplicateEntryFinding() {
+        String c = dependencyCase();
+        String d = lastDoc;
+        ClinicalFact n1 = addMed(c, d, "g1", FactType.MEDICATION_NAME, "Metformin", "Metformin");
+        ClinicalFact d1 = addMed(c, d, "g1", FactType.DOSE, "500 mg", "500 mg");
+        ClinicalFact f1 = addMed(c, d, "g1", FactType.FREQUENCY, "once daily", "once daily");
+        ClinicalFact n2 = addMed(c, d, "g2", FactType.MEDICATION_NAME, "Metformin", "Metformin");
+        ClinicalFact d2 = addMed(c, d, "g2", FactType.DOSE, "500 mg", "500 mg");
+        ClinicalFact f2 = addMed(c, d, "g2", FactType.FREQUENCY, "once daily", "once daily");
+        ClinicalFact n3 = addMed(c, d, "g3", FactType.MEDICATION_NAME, "Aspirin", "Aspirin");
+        ClinicalFact d3 = addMed(c, d, "g3", FactType.DOSE, "75 mg", "75 mg");
+        ClinicalFact n4 = addMed(c, d, "g4", FactType.MEDICATION_NAME, "Aspirin", "Aspirin");
+        ClinicalFact d4 = addMed(c, d, "g4", FactType.DOSE, "75 mg", "75 mg");
+
+        RunSummary r = withAll(rule(ctx -> change(f2.getId(), "twice daily"))).run(c, VerificationTriggerType.MANUAL, "a");
+
+        assertFalse(hasFinding(r.runId(), "M09", n1.getId()), "outdated duplicate candidate must not be persisted");
+        assertTrue(hasFinding(r.runId(), "M09", n3.getId()), "the unchanged duplicate candidate is still persisted");
+        for (ClinicalFact x : List.of(n1, d1, f1, n2, d2, f2)) assertTrue(stale(x.getId()));
+        for (ClinicalFact x : List.of(n3, d3, n4, d4)) assertFalse(stale(x.getId()));
+    }
+
+    @Test
+    void theStoredFindingNamesItsDependencyFactsAndKeepsEvidenceAndSupportDetails() {
+        String c = dependencyCase();
+        String d = lastDoc;
+        addMed(c, d, "g1", FactType.MEDICATION_NAME, "Metformin", "Metformin");
+        ClinicalFact d1 = addMed(c, d, "g1", FactType.DOSE, "500 mg", "500 mg");
+        addMed(c, d, "g2", FactType.MEDICATION_NAME, "Metformin", "Metformin");
+        addMed(c, d, "g2", FactType.DOSE, "850 mg", "850 mg");
+        RunSummary r = run(c);
+        VerificationFindingEntity f = findings.findByRunId(r.runId()).stream()
+                .filter(x -> x.getRuleId().equals("M02")).findFirst().orElseThrow();
+        Map<String, String> det = VerificationJson.readMap(f.getDetails());
+        assertEquals(4, det.get("dependsOnFactIds").split(",").length); // two names + two doses
+        assertTrue(det.get("dependsOnFactIds").contains(d1.getId()));
+        assertNotNull(det.get("comparisonEvidence.text"));
+        assertEquals("TEXTUALLY_SUPPORTED", det.get("primary.supportState"));
+    }
+
+
+    // ---- case-level fact-set guard (a fact added/removed during the run makes the whole snapshot outdated)
+
+    @Test
+    void aFactAddedDuringTheRunFailsTheRunAndPersistsNothing() {
+        String c = dependencyCase();
+        String d = lastDoc;
+        addMed(c, d, "g1", FactType.MEDICATION_NAME, "Metformin", "Metformin");
+        addMed(c, d, "g1", FactType.DOSE, "500 mg", "500 mg");
+        addMed(c, d, "g2", FactType.MEDICATION_NAME, "Metformin", "Metformin");
+        addMed(c, d, "g2", FactType.DOSE, "850 mg", "850 mg");
+
+        VerificationFailedException e = assertThrows(VerificationFailedException.class,
+                () -> withAll(rule(ctx -> addMed(c, d, "g3", FactType.MEDICATION_NAME, "Aspirin", "Aspirin")))
+                        .run(c, VerificationTriggerType.MANUAL, "a"));
+        assertInstanceOf(FactSetChangedException.class, e.getCause());
+        assertFailedWithoutResults(c, e.runId());
+
+        // a fresh run sees the new fact set and completes (the new medication entry is reported as incomplete)
+        RunSummary next = run(c);
+        assertEquals(5, next.factsAssessed());
+        assertTrue(findings.findByRunId(next.runId()).stream().anyMatch(x -> x.getRuleId().equals("M02")));
+    }
+
+    @Test
+    void aFactRemovedDuringTheRunFailsTheRunAndPersistsNothing() {
+        String c = dependencyCase();
+        String d = lastDoc;
+        addMed(c, d, "g1", FactType.MEDICATION_NAME, "Metformin", "Metformin");
+        ClinicalFact dose = addMed(c, d, "g1", FactType.DOSE, "500 mg", "500 mg");
+
+        VerificationFailedException e = assertThrows(VerificationFailedException.class,
+                () -> withAll(rule(ctx -> facts.deleteById(dose.getId()))).run(c, VerificationTriggerType.MANUAL, "a"));
+        assertInstanceOf(FactSetChangedException.class, e.getCause());
+        assertFailedWithoutResults(c, e.runId());
+        assertEquals(1, run(c).factsAssessed());
+    }
+
+    @Test
+    void anUnchangedFactSetStillCompletesAndTheGuardDoesNotAffectEvidenceFindings() {
+        Seed s = seed();
+        RunSummary r = run(s.caseId());
+        assertEquals("COMPLETED", runs.findById(r.runId()).orElseThrow().getStatus());
+        assertEquals(1, evidenceFindings(r.runId()));
+    }
+
+    private void assertFailedWithoutResults(String caseId, String runId) {
+        VerificationRunEntity failed = runs.findById(runId).orElseThrow();
+        assertEquals("FAILED", failed.getStatus());
+        assertNull(failed.getActiveKey());
+        assertNotNull(failed.getFinishedAt());
+        assertTrue(failed.getErrorMessage().contains("FactSetChangedException"), failed.getErrorMessage());
+        assertTrue(findings.findByRunId(runId).isEmpty());
+        assertTrue(results.findByRunId(runId).isEmpty());
+    }
     private static VerificationRule rule(java.util.function.Consumer<RuleContext> action) {
         return new VerificationRule() {
             public String id() { return "T99"; }
@@ -492,6 +755,11 @@ class VerificationRunServiceIntegrationTest {
                 java.sql.Timestamp.from(Instant.now()), "t", caseId, 0);
     }
 
+    private static String pair(String a, String b) {
+        if (b == null) return String.valueOf(a);
+        return a.compareTo(b) <= 0 ? a + "+" + b : b + "+" + a;
+    }
+
     // ------------------------------------------------------------------ Module 2A fixtures through the database
 
     @Test
@@ -509,6 +777,7 @@ class VerificationRunServiceIntegrationTest {
                 ClinicalFact cf = new ClinicalFact();
                 cf.setId(id());
                 cf.setCaseId(caseId);
+                cf.setGroupId(f.groupKey());
                 cf.setFactType(FactType.valueOf(f.factType()));
                 cf.setOrigin(FactOrigin.valueOf(f.origin()));
                 cf.setExtractedValue(f.extractedValue());
@@ -530,8 +799,18 @@ class VerificationRunServiceIntegrationTest {
             ec.expected().findings().stream().filter(e -> e.ruleId().startsWith("E"))
                     .forEach(e -> expected.add(e.ruleId() + "|" + e.severity() + "|" + factIdByKey.get(e.primaryFactKey())));
             Set<String> actual = new TreeSet<>();
-            findings.findByRunId(r.runId()).forEach(f -> actual.add(f.getRuleId() + "|" + f.getSeverity() + "|" + f.getPrimaryFactId()));
+            findings.findByRunId(r.runId()).stream().filter(f -> f.getRuleId().startsWith("E")).forEach(f -> actual.add(f.getRuleId() + "|" + f.getSeverity() + "|" + f.getPrimaryFactId()));
             assertEquals(expected, actual, ec.scenario());
+
+            // medication rules: compared as UNORDERED pairs (the oracle's primary/comparison orientation is not
+            // significant), and the engine must report nothing the oracle does not expect.
+            Set<String> expectedM = new TreeSet<>();
+            ec.expected().findings().stream().filter(e -> e.ruleId().startsWith("M")).forEach(e -> expectedM.add(
+                    e.ruleId() + "|" + e.severity() + "|" + pair(factIdByKey.get(e.primaryFactKey()), factIdByKey.get(e.comparisonFactKey()))));
+            Set<String> actualM = new TreeSet<>();
+            findings.findByRunId(r.runId()).stream().filter(f -> f.getRuleId().startsWith("M"))
+                    .forEach(f -> actualM.add(f.getRuleId() + "|" + f.getSeverity() + "|" + pair(f.getPrimaryFactId(), f.getComparisonFactId())));
+            assertEquals(expectedM, actualM, ec.scenario() + " (medication)");
             for (var st : ec.expected().factStates()) {
                 FactVerificationResultEntity x = results.findByFactId(factIdByKey.get(st.factKey())).get(0);
                 assertEquals(st.evidenceState(), x.getEvidenceState(), ec.scenario() + "/" + st.factKey());
