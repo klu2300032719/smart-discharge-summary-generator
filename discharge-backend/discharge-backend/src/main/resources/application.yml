@@ -66,6 +66,11 @@ app:
       e07.minEvidenceLength: 3       # shorter evidence is "very short"
       e04.negationWindowTokens: 6    # max distance (tokens) between a negation cue and the asserted text
       e06.maxReportedOccurrences: 20 # cap on locations written into an ambiguity finding
+    # Medication rules (M01-M07, M09). UNCALIBRATED research default, NOT a clinical standard.
+    medication:
+      # Fields whose absence makes M07 report an incomplete entry (a duplicated field is always reported).
+      # Comma-separated FactType names: MEDICATION_NAME, DOSE, FREQUENCY, DURATION, ROUTE.
+      m07.requiredFields: MEDICATION_NAME,DOSE
   extraction:
     # Master switch for sending text to an EXTERNAL LLM (Groq). SYNTHETIC DATA ONLY.
     allow-external-llm: ${ALLOW_EXTERNAL_LLM:false}

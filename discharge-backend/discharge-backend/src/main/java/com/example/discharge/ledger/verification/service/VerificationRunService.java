@@ -120,17 +120,40 @@ public class VerificationRunService {
         }).toList();
 
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        List<VerificationFinding> findings = result.findings().stream().map(rf -> toFinding(rf, runId, caseId, now)).toList();
+        Map<String, FactVerificationResult> resultOfFact = new HashMap<>();
+        results.forEach(r -> resultOfFact.put(r.factId(), r));
+        List<VerificationFinding> findings = result.findings().stream()
+                .map(rf -> toFinding(rf, runId, caseId, now, resultOfFact)).toList();
         String inputHash = InputHashing.runInputHash(caseId, facts, snapshot.pages(), ruleSet.version(), configHash);
-        return new RunPlan(runId, caseId, ruleSet.version(), configHash, inputHash, facts, results, findings);
+        return new RunPlan(runId, caseId, ruleSet.version(), configHash, inputHash, facts, results, findings,
+                FactSetFingerprint.of(facts));
     }
 
-    private static VerificationFinding toFinding(RawFinding rf, String runId, String caseId, java.time.Instant now) {
+    private static VerificationFinding toFinding(RawFinding rf, String runId, String caseId, java.time.Instant now,
+                                                 Map<String, FactVerificationResult> resultOfFact) {
+        Map<String, String> details = rf.details();
+        if (!rf.dependencyFactIds().isEmpty()) {
+            details = new java.util.TreeMap<>(details);
+            details.put("dependsOnFactIds", String.join(",", new java.util.TreeSet<>(rf.allDependencyFactIds())));
+        }
+        if (rf.comparisonFact() != null) {
+            // Record how well each side's value is textually supported by its own evidence (E-rules). A value that
+            // is not TEXTUALLY_SUPPORTED must never be read as verified evidence of the comparison.
+            details = new java.util.TreeMap<>(details);
+            addSupport(details, "primary", resultOfFact.get(rf.primaryFact().factId()));
+            addSupport(details, "comparison", resultOfFact.get(rf.comparisonFact().factId()));
+        }
         return new VerificationFinding(UUID.randomUUID().toString(), runId, caseId, rf.ruleId(), rf.ruleVersion(),
                 rf.type(), rf.severity(), FindingStatus.OPEN, rf.reviewRequired(), rf.primaryFact().factId(),
                 rf.comparisonFact() == null ? null : rf.comparisonFact().factId(), rf.primaryEvidence(),
-                rf.comparisonEvidence(), rf.explanationTemplate(), rf.explanationParams(), rf.details(),
-                rf.fingerprint(), 0, now);
+                rf.comparisonEvidence(), rf.explanationTemplate(), rf.explanationParams(), details,
+                rf.fingerprint(), 0, now, rf.dependencyFactIds());
+    }
+
+    private static void addSupport(Map<String, String> details, String side, FactVerificationResult r) {
+        if (r == null) return;
+        details.put(side + ".evidenceState", r.evidenceState().name());
+        details.put(side + ".supportState", r.supportState().name());
     }
 
     private static String describe(RuntimeException e) {
