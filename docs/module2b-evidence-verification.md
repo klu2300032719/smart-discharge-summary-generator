@@ -94,6 +94,9 @@ NOT_ASSESSED (`ambiguous_negation_scope`). The value's own polarity is compared 
 1. `recorder.start` (REQUIRES_NEW): insert a RUNNING run. `active_key` holds the case id while RUNNING and is NULL
    afterwards; a UNIQUE index on it is the single-flight guard (portable across MySQL and H2 because both allow many NULLs).
    A RUNNING run older than `app.verification.abandoned-run-minutes` (15) is marked FAILED ("abandoned") by the next start.
+   If several requests race to recover the same abandoned run, the losers hit the version-checked update or a lock wait;
+   `ObjectOptimisticLockingFailureException` / `PessimisticLockingFailureException` from this start step (only) is reported as
+   `VerificationAlreadyRunningException`. Other database errors are not mapped.
 2. `loader.load` reads facts and pages in one read-only transaction.
 3. The rule set is evaluated (pure). States are derived.
 4. `recorder.persistAndComplete` (one transaction): re-reads fact versions; any fact whose version changed is stored with
@@ -162,8 +165,7 @@ negation, ambiguity, corrections, null/low OCR, non-English, unparseable values,
 recovery, abandoned-run recovery, stale fact versions, duplicate-content facts, DB CHECKs, Module 1 data unchanged,
 the fixtures read through the database) and the extended `VerificationArchitectureTest`.
 
-Results at completion: backend 283 tests, 0 failures, 0 errors, 2 skipped (the MySQL integration tests; `DB_URL` was not
-set, so MySQL-specific behaviour is **not yet verified on a real MySQL**); frontend 10 tests passed.
+Results: with `DB_URL` unset (H2 only) the backend suite ran 307 tests, 0 failures, 0 errors, 20 skipped (the MySQL classes), and the frontend 10 tests passed. Real-MySQL validation (MySQL 8.0.44, database `discharge_research_dev`, Flyway at V2) was run by the project owner: `MySqlLedgerTest` 2/2 and `MySqlVerificationRunServiceTest` 18/18 passed (reported to the assistant, not re-run by it). The MySQL classes are skipped unless `DB_URL` is set; credentials come only from `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`.
 
 Research evaluation: `EvidenceFixtureEvaluationTest.compare` counts, per fact, TP/FP/FN/TN for B0 (Module 1 grounding
 only) and B2 (2B). On the 7 hand-built cases B0 flags none of the 2 faulty facts and B2 flags both with no false alarm.
@@ -178,7 +180,7 @@ Rule-level outcomes are stored per fact so that later evaluation can compute rul
 - Negation: no double negation, no uncertainty/hedging, no scope beyond the documented cues and window.
 - The page-hash check (E02) is meaningful only for evidence whose hash was captured when the fact was grounded.
 - A page with `pageNo < 1` makes the run fail rather than be silently skipped.
-- A short window exists between the version recheck and commit; the stale flag narrows but cannot fully close it.
+- A short window exists between the version recheck and commit (and MySQL REPEATABLE READ takes its snapshot at the first read of that transaction); the stale flag narrows but cannot fully close it. Consumers must decide freshness by comparing a result's act_version with the live fact version and treat stale as informational.
 - Findings are not de-duplicated across runs and have no lifecycle yet (2E).
 - Severities and thresholds are provisional and uncalibrated.
-- MySQL not exercised in this environment.
+- Only MySQL 8.0.44 (development database) was exercised; other MySQL versions and production configuration are untested.

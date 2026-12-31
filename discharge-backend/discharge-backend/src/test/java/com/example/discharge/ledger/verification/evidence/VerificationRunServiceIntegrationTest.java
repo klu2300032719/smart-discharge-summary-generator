@@ -456,8 +456,32 @@ class VerificationRunServiceIntegrationTest {
         Seed s = seed();
         RunSummary r = run(s.caseId());
         String resultId = results.findByRunId(r.runId()).get(0).getId();
-        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+        RuntimeException rejected = assertThrows(RuntimeException.class, () -> jdbc.update(
                 "UPDATE fact_verification_result SET clinical_validation_state = 'APPROVED' WHERE id = ?", resultId));
+        assertCheckConstraintViolation(rejected, "ck_vres_clinical");
+        assertEquals("NOT_ASSESSED", jdbc.queryForObject(
+                "SELECT clinical_validation_state FROM fact_verification_result WHERE id = ?", String.class, resultId));
+    }
+
+    /**
+     * Spring translates a CHECK violation differently per database (H2: DataIntegrityViolationException; MySQL 8:
+     * UncategorizedSQLException, error 3819 / SQLState HY000). So the translated type is not asserted; the underlying
+     * SQLException must be a rejection by the named constraint, so an unrelated failure can never satisfy this test.
+     */
+    private static void assertCheckConstraintViolation(RuntimeException e, String constraint) {
+        assertTrue(e instanceof DataIntegrityViolationException
+                        || e instanceof org.springframework.jdbc.UncategorizedSQLException,
+                "unexpected translation: " + e.getClass().getName());
+        java.sql.SQLException sql = null;
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.sql.SQLException se) { sql = se; break; }
+        }
+        assertNotNull(sql, "no SQLException in the cause chain");
+        boolean mysqlCheck = sql.getErrorCode() == 3819; // ER_CHECK_CONSTRAINT_VIOLATED
+        boolean h2Check = sql.getErrorCode() == 23513;   // CHECK_CONSTRAINT_VIOLATED_1
+        assertTrue(mysqlCheck || h2Check, "not a CHECK violation: code " + sql.getErrorCode() + " " + sql.getMessage());
+        assertTrue(String.valueOf(sql.getMessage()).toLowerCase(java.util.Locale.ROOT).contains(constraint),
+                "wrong constraint: " + sql.getMessage());
     }
 
     private void insertRunning(String caseId) {
