@@ -1,0 +1,117 @@
+{
+  "formatVersion" : "1.0",
+  "caseId" : "SYNTH-20260101-conflicting-doses",
+  "seed" : 20260101,
+  "synthetic" : true,
+  "category" : "CORRUPTED",
+  "scenario" : "conflicting-doses",
+  "description" : "The same medication is stated with different doses on two pages. Both are preserved; neither is chosen.",
+  "documents" : [ {
+    "documentId" : "d1",
+    "documentType" : "PRESCRIPTION",
+    "language" : "eng",
+    "pages" : [ {
+      "pageNo" : 1,
+      "text" : "SYNTHETIC TEST DOCUMENT - NOT A REAL PATIENT\nTab Cetirizine 250 mg three times daily\n"
+    }, {
+      "pageNo" : 2,
+      "text" : "SYNTHETIC TEST DOCUMENT - NOT A REAL PATIENT\nTab Cetirizine 500 mg three times daily\n"
+    } ]
+  } ],
+  "facts" : [ {
+    "key" : "name1",
+    "factType" : "MEDICATION_NAME",
+    "groupKey" : "g1",
+    "extractedValue" : "Cetirizine",
+    "currentValue" : "Cetirizine",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "Tab Cetirizine",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 59
+  }, {
+    "key" : "dose1",
+    "factType" : "DOSE",
+    "groupKey" : "g1",
+    "extractedValue" : "250 mg",
+    "currentValue" : "250 mg",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "Tab Cetirizine 250 mg",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 66
+  }, {
+    "key" : "name2",
+    "factType" : "MEDICATION_NAME",
+    "groupKey" : "g2",
+    "extractedValue" : "Cetirizine",
+    "currentValue" : "Cetirizine",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 2,
+    "evidenceText" : "Tab Cetirizine",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 59
+  }, {
+    "key" : "dose2",
+    "factType" : "DOSE",
+    "groupKey" : "g2",
+    "extractedValue" : "500 mg",
+    "currentValue" : "500 mg",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 2,
+    "evidenceText" : "Tab Cetirizine 500 mg",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 66
+  } ],
+  "expected" : {
+    "severityProvisional" : true,
+    "findings" : [ {
+      "ruleId" : "M02",
+      "findingType" : "DOSE_MISMATCH",
+      "severity" : "HIGH",
+      "primaryFactKey" : "dose1",
+      "comparisonFactKey" : "dose2",
+      "reviewRequired" : true
+    } ],
+    "mustNotReport" : [ {
+      "findingType" : "UNIT_ISSUE",
+      "factKeys" : [ "dose1", "dose2" ],
+      "reason" : "same unit on both sides"
+    } ],
+    "factStates" : [ {
+      "factKey" : "name1",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "dose1",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "name2",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "dose2",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    } ],
+    "module1Baseline" : {
+      "groundingStatus" : {
+        "dose1" : "GROUNDED",
+        "dose2" : "GROUNDED",
+        "name1" : "GROUNDED",
+        "name2" : "GROUNDED"
+      },
+      "conflictFlagged" : true
+    },
+    "notes" : "A difference is a reason for review, not a claim that either dose is wrong or dangerous."
+  }
+}

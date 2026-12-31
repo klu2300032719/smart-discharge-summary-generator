@@ -1,0 +1,47 @@
+{
+  "formatVersion" : "1.0",
+  "seed" : 20260101,
+  "cases" : [ {
+    "caseId" : "SYNTH-20260101-clean-medication",
+    "scenario" : "clean-medication",
+    "category" : "CLEAN",
+    "file" : "clean-medication.json",
+    "sha256" : "f7ddafec32bf30fc6eaddd14f7336a2ac2dd0bb80cfc97240d3869e111dd8a7f"
+  }, {
+    "caseId" : "SYNTH-20260101-substring-trap-dose",
+    "scenario" : "substring-trap-dose",
+    "category" : "CORRUPTED",
+    "file" : "substring-trap-dose.json",
+    "sha256" : "162772b437044aa5b1f524ff22762938fb358bc97f38f21fa01508cc0710c65c"
+  }, {
+    "caseId" : "SYNTH-20260101-equivalent-units",
+    "scenario" : "equivalent-units",
+    "category" : "NEGATIVE_CONTROL",
+    "file" : "equivalent-units.json",
+    "sha256" : "66e9729758811b1a2ba5bd0e17c6b72549837209fcbac4bfa7e4957ee274d0f6"
+  }, {
+    "caseId" : "SYNTH-20260101-negation-dropped",
+    "scenario" : "negation-dropped",
+    "category" : "CORRUPTED",
+    "file" : "negation-dropped.json",
+    "sha256" : "3e208e2acfec7d6e19803f3f4b88f3f7c725547aa555ce73be2887344864b546"
+  }, {
+    "caseId" : "SYNTH-20260101-negation-conflict",
+    "scenario" : "negation-conflict",
+    "category" : "CORRUPTED",
+    "file" : "negation-conflict.json",
+    "sha256" : "6e4cc2b6d206cb8ef9fa47850fe832744abc6a56188707d3beb927dc696f7ef6"
+  }, {
+    "caseId" : "SYNTH-20260101-conflicting-doses",
+    "scenario" : "conflicting-doses",
+    "category" : "CORRUPTED",
+    "file" : "conflicting-doses.json",
+    "sha256" : "2ece8521fbb2d3920a5bfafd6f03ee6c9126877a5b0212c1e1bcfd3478e88d01"
+  }, {
+    "caseId" : "SYNTH-20260101-non-english-not-assessed",
+    "scenario" : "non-english-not-assessed",
+    "category" : "NEGATIVE_CONTROL",
+    "file" : "non-english-not-assessed.json",
+    "sha256" : "b7e15b95dd43f93ffd8ad1a94008b35e6f6942cf9471980644aa6c93de5a9dd2"
+  } ]
+}

@@ -1,0 +1,74 @@
+{
+  "formatVersion" : "1.0",
+  "caseId" : "SYNTH-20260101-substring-trap-dose",
+  "seed" : 20260101,
+  "synthetic" : true,
+  "category" : "CORRUPTED",
+  "scenario" : "substring-trap-dose",
+  "description" : "The extracted dose (250 mg) is a substring of the cited text (1250 mg) but is not what it says.",
+  "documents" : [ {
+    "documentId" : "d1",
+    "documentType" : "PRESCRIPTION",
+    "language" : "eng",
+    "pages" : [ {
+      "pageNo" : 1,
+      "text" : "SYNTHETIC TEST DOCUMENT - NOT A REAL PATIENT\nTab Ibuprofen 1250 mg twice daily\n"
+    } ]
+  } ],
+  "facts" : [ {
+    "key" : "name",
+    "factType" : "MEDICATION_NAME",
+    "groupKey" : "g1",
+    "extractedValue" : "Ibuprofen",
+    "currentValue" : "Ibuprofen",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "Tab Ibuprofen",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 58
+  }, {
+    "key" : "dose",
+    "factType" : "DOSE",
+    "groupKey" : "g1",
+    "extractedValue" : "250 mg",
+    "currentValue" : "250 mg",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "Tab Ibuprofen 1250 mg",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 66
+  } ],
+  "expected" : {
+    "severityProvisional" : true,
+    "findings" : [ {
+      "ruleId" : "E03",
+      "findingType" : "VALUE_NOT_SUPPORTED",
+      "severity" : "HIGH",
+      "primaryFactKey" : "dose",
+      "comparisonFactKey" : null,
+      "reviewRequired" : true
+    } ],
+    "mustNotReport" : [ ],
+    "factStates" : [ {
+      "factKey" : "name",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "dose",
+      "evidenceState" : "EXISTS",
+      "supportState" : "UNSUPPORTED"
+    } ],
+    "module1Baseline" : {
+      "groundingStatus" : {
+        "dose" : "GROUNDED",
+        "name" : "GROUNDED"
+      },
+      "conflictFlagged" : null
+    },
+    "notes" : "Module 1 reports GROUNDED for the dose (weakness F1, kept unchanged as a baseline)."
+  }
+}

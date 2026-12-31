@@ -1,0 +1,122 @@
+{
+  "formatVersion" : "1.0",
+  "caseId" : "SYNTH-20260101-equivalent-units",
+  "seed" : 20260101,
+  "synthetic" : true,
+  "category" : "NEGATIVE_CONTROL",
+  "scenario" : "equivalent-units",
+  "description" : "The same quantity written in different units (1 g and 1000 mg): not a dose mismatch.",
+  "documents" : [ {
+    "documentId" : "d1",
+    "documentType" : "PRESCRIPTION",
+    "language" : "eng",
+    "pages" : [ {
+      "pageNo" : 1,
+      "text" : "SYNTHETIC TEST DOCUMENT - NOT A REAL PATIENT\nTab Atorvastatin 1 g once daily\n"
+    } ]
+  }, {
+    "documentId" : "d2",
+    "documentType" : "DISCHARGE_NOTE",
+    "language" : "eng",
+    "pages" : [ {
+      "pageNo" : 1,
+      "text" : "SYNTHETIC TEST DOCUMENT - NOT A REAL PATIENT\nTab Atorvastatin 1000 mg once daily\n"
+    } ]
+  } ],
+  "facts" : [ {
+    "key" : "name1",
+    "factType" : "MEDICATION_NAME",
+    "groupKey" : "g1",
+    "extractedValue" : "Atorvastatin",
+    "currentValue" : "Atorvastatin",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "Tab Atorvastatin",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 61
+  }, {
+    "key" : "dose1",
+    "factType" : "DOSE",
+    "groupKey" : "g1",
+    "extractedValue" : "1 g",
+    "currentValue" : "1 g",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "Tab Atorvastatin 1 g",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 65
+  }, {
+    "key" : "name2",
+    "factType" : "MEDICATION_NAME",
+    "groupKey" : "g2",
+    "extractedValue" : "Atorvastatin",
+    "currentValue" : "Atorvastatin",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d2",
+    "pageNo" : 1,
+    "evidenceText" : "Tab Atorvastatin",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 61
+  }, {
+    "key" : "dose2",
+    "factType" : "DOSE",
+    "groupKey" : "g2",
+    "extractedValue" : "1000 mg",
+    "currentValue" : "1000 mg",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d2",
+    "pageNo" : 1,
+    "evidenceText" : "Tab Atorvastatin 1000 mg",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 69
+  } ],
+  "expected" : {
+    "severityProvisional" : true,
+    "findings" : [ {
+      "ruleId" : "M05",
+      "findingType" : "UNIT_ISSUE",
+      "severity" : "INFO",
+      "primaryFactKey" : "dose2",
+      "comparisonFactKey" : "dose1",
+      "reviewRequired" : false
+    } ],
+    "mustNotReport" : [ {
+      "findingType" : "DOSE_MISMATCH",
+      "factKeys" : [ "dose1", "dose2" ],
+      "reason" : "quantities are equal after unit normalisation"
+    } ],
+    "factStates" : [ {
+      "factKey" : "name1",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "dose1",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "name2",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "dose2",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    } ],
+    "module1Baseline" : {
+      "groundingStatus" : {
+        "dose1" : "GROUNDED",
+        "dose2" : "GROUNDED",
+        "name1" : "GROUNDED",
+        "name2" : "GROUNDED"
+      },
+      "conflictFlagged" : true
+    },
+    "notes" : "Module 1 flags the pair as a conflict because it compares strings (weakness F5, kept unchanged). No chronology between the two documents is assumed."
+  }
+}

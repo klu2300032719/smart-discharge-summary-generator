@@ -1,0 +1,103 @@
+{
+  "formatVersion" : "1.0",
+  "caseId" : "SYNTH-20260101-clean-medication",
+  "seed" : 20260101,
+  "synthetic" : true,
+  "category" : "CLEAN",
+  "scenario" : "clean-medication",
+  "description" : "A fully supported medication entry: nothing should be reported.",
+  "documents" : [ {
+    "documentId" : "d1",
+    "documentType" : "PRESCRIPTION",
+    "language" : "eng",
+    "pages" : [ {
+      "pageNo" : 1,
+      "text" : "SYNTHETIC TEST DOCUMENT - NOT A REAL PATIENT\nTab Cetirizine 250 mg three times daily for 3 days\n"
+    } ]
+  } ],
+  "facts" : [ {
+    "key" : "name",
+    "factType" : "MEDICATION_NAME",
+    "groupKey" : "g1",
+    "extractedValue" : "Cetirizine",
+    "currentValue" : "Cetirizine",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "Tab Cetirizine 250 mg",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 66
+  }, {
+    "key" : "dose",
+    "factType" : "DOSE",
+    "groupKey" : "g1",
+    "extractedValue" : "250 mg",
+    "currentValue" : "250 mg",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "Tab Cetirizine 250 mg",
+    "evidenceStart" : 45,
+    "evidenceEnd" : 66
+  }, {
+    "key" : "freq",
+    "factType" : "FREQUENCY",
+    "groupKey" : "g1",
+    "extractedValue" : "three times daily",
+    "currentValue" : "three times daily",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "three times daily",
+    "evidenceStart" : 67,
+    "evidenceEnd" : 84
+  }, {
+    "key" : "dur",
+    "factType" : "DURATION",
+    "groupKey" : "g1",
+    "extractedValue" : "3 days",
+    "currentValue" : "3 days",
+    "status" : "UNVERIFIED",
+    "origin" : "EXTRACTED",
+    "documentId" : "d1",
+    "pageNo" : 1,
+    "evidenceText" : "for 3 days",
+    "evidenceStart" : 85,
+    "evidenceEnd" : 95
+  } ],
+  "expected" : {
+    "severityProvisional" : true,
+    "findings" : [ ],
+    "mustNotReport" : [ ],
+    "factStates" : [ {
+      "factKey" : "name",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "dose",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "freq",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    }, {
+      "factKey" : "dur",
+      "evidenceState" : "EXISTS",
+      "supportState" : "TEXTUALLY_SUPPORTED"
+    } ],
+    "module1Baseline" : {
+      "groundingStatus" : {
+        "dose" : "GROUNDED",
+        "dur" : "GROUNDED",
+        "freq" : "GROUNDED",
+        "name" : "GROUNDED"
+      },
+      "conflictFlagged" : null
+    },
+    "notes" : "Negative control: no finding of any type is expected."
+  }
+}
